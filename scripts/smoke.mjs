@@ -1,5 +1,6 @@
 import { Miniflare } from 'miniflare';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fixture } from '../src/fixture.ts';
@@ -17,6 +18,7 @@ const modules = Object.fromEntries(
   ])
 );
 const password = crypto.randomUUID();
+const journal = JSON.parse(readFileSync('migrations/meta/_journal.json', 'utf8')).entries;
 const origin = 'https://phase0.invalid';
 async function run(bindings, test) {
   const mf = new Miniflare({
@@ -83,10 +85,10 @@ await run({ ADMIN_PASSWORD: password }, async ({ db, get, submit, tables, versio
   assert.deepEqual(await tables(), []);
   const results = await Promise.all(Array.from({ length: 8 }, () => submit()));
   assert.deepEqual(results, Array(8).fill(200));
-  assert.equal(await versions(), 2);
+  assert.equal(await versions(), journal.length);
   assert.deepEqual(await tables(), ['app_migrations', 'media', 'snapshots']);
   assert.equal(await submit(), 200);
-  assert.equal(await versions(), 2);
+  assert.equal(await versions(), journal.length);
   console.log('PASS wrong password, 8 concurrent setup requests, repeat setup');
   for (const count of [3000, 5000]) {
     const body = JSON.stringify(fixture(count));
@@ -112,7 +114,7 @@ await run({ ADMIN_PASSWORD: password }, async ({ db, get, submit, tables, versio
   console.log('PASS WebP round trip and cache MISS → HIT');
   await db.prepare("UPDATE app_migrations SET checksum='changed' WHERE idx=0").run();
   assert.equal(await submit(), 503);
-  assert.equal(await versions(), 2);
+  assert.equal(await versions(), journal.length);
   console.log('PASS modified migration rejected (expected error logged)');
 });
 
@@ -125,7 +127,28 @@ await run({ ADMIN_PASSWORD: password }, async ({ db, submit, versions, get }) =>
   assert.deepEqual(await (await get('/api/catalog')).json(), [1]);
   await db.prepare('DROP TABLE media').run();
   assert.equal(await submit(), 200);
-  assert.equal(await versions(), 2);
+  assert.equal(await versions(), journal.length);
   assert.equal(await db.prepare("SELECT body FROM snapshots WHERE key='catalog'").first('body'), '[1]');
-  console.log('PASS failed step rolled back, snapshot preserved, retry applied step 2');
+  console.log('PASS failed step rolled back, snapshot preserved, retry applied remaining steps');
+});
+
+await run({ ADMIN_PASSWORD: password }, async ({ db, submit, versions, get }) => {
+  // Recreate the deployed v2 schema before the first admin request to the new Worker.
+  await db.prepare('CREATE TABLE app_migrations (idx INTEGER PRIMARY KEY, tag TEXT NOT NULL UNIQUE, checksum TEXT NOT NULL)').run();
+  for (const { idx, tag } of journal.slice(0, 2)) {
+    const sql = readFileSync(`migrations/${tag}.sql`, 'utf8').replaceAll('\r\n', '\n');
+    await db.prepare(sql).run();
+    await db.prepare('INSERT INTO app_migrations VALUES (?, ?, ?)')
+      .bind(idx, tag, createHash('sha256').update(sql).digest('hex')).run();
+  }
+  await db.prepare("INSERT INTO snapshots(key,body) VALUES ('catalog','[42]')").run();
+  const response = await get('/api/catalog');
+  assert.equal(response.headers.get('x-phase0-cache'), 'MISS');
+  assert.deepEqual(await response.json(), [42]);
+  assert.equal(await versions(), 2);
+  assert.equal(await submit(), 200);
+  assert.equal(await versions(), journal.length);
+  assert.deepEqual(await db.prepare("SELECT body, revision FROM snapshots WHERE key='catalog'").first(),
+    { body: '[42]', revision: 0 });
+  console.log('PASS v2 served without writes, upgrade kept existing snapshot and defaulted revision to 0');
 });

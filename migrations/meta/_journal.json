@@ -15,6 +15,13 @@
       "when": 1797191218033,
       "tag": "0001_add_media",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797196199762,
+      "tag": "0002_add_snapshot_revision",
+      "breakpoints": true
     }
   ]
 }

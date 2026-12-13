@@ -1,8 +1,9 @@
-import { sqliteTable, text, blob } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, blob, integer } from 'drizzle-orm/sqlite-core';
 
 export const snapshots = sqliteTable('snapshots', {
   key: text('key').primaryKey(),
-  body: text('body').notNull()
+  body: text('body').notNull(),
+  revision: integer('revision').notNull().default(0)
 });
 
 export const media = sqliteTable('media', {
