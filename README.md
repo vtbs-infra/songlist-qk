@@ -43,7 +43,7 @@ verify 依次生成 Cloudflare 类型，运行 Svelte 检查、Vitest、生产�
 ## 配置选择
 
 - cf 1.1.0、adapter-cloudflare 10.0.0、SvelteKit 3.5.2、TypeScript 6.0.3。package-lock.json 固定依赖树。Adapter 10 自身仍间接依赖 Wrangler，项目没有 Wrangler 配置，也不直接调用它。
-- cloudflare.config.ts 只声明无资源 ID 的 DB，生产构建不要求预先存在 ADMIN_PASSWORD。由 Dashboard 添加 Secret 并在后续部署中保留的行为需要在测试账号上验证。请勿把密码放到配置、仓库或构建参数。
+- cloudflare.config.ts 只声明无资源 ID 的 DB，生产构建不要求预先存在 ADMIN_PASSWORD。请勿把密码放到配置、仓库或构建参数。通过 Dashboard 添加 Secret 后，首次重新部署可能出现 D1 配置冲突，见下方实测记录。
 - 本地 cf dev 通过 Vite 在开发模式载入 .dev.vars。服务端优先读 Worker 绑定，开发时允许回退到本地环境变量。vite preview 仅向 Worker 提供声明过的绑定，因此使用独立的 local-preview 模式。生产构建仍用 cf build。
 - npm run db:generate 用 Drizzle Kit 生成 SQL 和 journal。此项目使用自己的 app_migrations 表，不和 CLI 的 d1_migrations 混用。迁移文件放在 migrations 根目录，按 Drizzle 的语句分隔标记拆分。已执行的文件只可追加新版本。复杂数据回填、外键重建及大量历史迁移未测。
 
@@ -65,13 +65,15 @@ verify 依次生成 Cloudflare 类型，运行 Svelte 检查、Vitest、生产�
 
 2026-12-14，原仓库 `next` 的提交 `3a9fa58` 触发 Workers Builds，使用 Node 24.22.1 和 cf 完成部署，自动创建 D1 并绑定为 DB。配置运行时 Secret 前，管理员页面显示配置指引，目录返回 503。配置后首次及重复提交均返回版本 2，目录返回 200 和空数组，连续读取观察到 MISS → HIT。此结果只覆盖原仓库直连方式。
 
-版本 3 为 snapshots 表追加 revision 字段。部署后先在未提交管理员密码时读取目录，再用原测试密码执行升级并重复提交。检查 D1 绑定、迁移记录和读取结果。
+提交 `5426dee` 为 snapshots 表追加 revision 字段。首次自动构建通过，部署被 cf 1.1.0 中止。日志显示控制台的 D1 绑定包含 `database_id`，仓库没有指定该 ID。此时旧版本仍可用。没有证据表明 Secret 的值发生了变化。
+
+在这个隔离测试站上，核对唯一差异为 D1 ID 后，临时以 `npx cf deploy --prebuilt --force` 重试一次，随后恢复普通命令。日志显示 `env.DB (inherited)`，已核对 D1 ID 保持不变。迁移前目录返回 200 和空数组，使用原密码首次及重复提交均返回版本 3。含数据的旧快照保留只在本地验证过。
+
+不要将 `--force` 设为默认命令。它会覆盖远端配置冲突，也可能替换现有流量分配。遇到冲突先查看差异、核对目标 Worker 和绑定。普通更新能否在管理员改动控制台配置后持续自动部署，仍需验证。
 
 ### 尚待验证
 
 请在未绑定支付方式的新账号测试部署按钮。首次构建应执行 cf build，部署应执行 cf deploy --prebuilt。确认 D1 自动创建、未配置密码时禁止初始化、Dashboard 添加 Secret 后初始化成功。随后推送追加迁移，确认 D1 和密码保留、前台旧快照可读、管理员可升级，再单独验证上游同步。
-
-若 Dashboard 手动配置的 Secret 在重新部署后丢失，则该方案未通过验收，需要调整 Secret 的声明或交付方式。不能把本地注入的测试值作为线上验证。
 
 还需实测免费版 Worker CPU、浏览器分批写入、长数据分片、缓存到期和大陆多地区访问。样本 JSON 由 Node 生成，不能推算线上生成快照的 CPU 时间。
 
