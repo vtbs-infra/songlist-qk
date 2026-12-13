@@ -1,69 +1,64 @@
-# QingKong Songlist
+# songlist-qk · cf 阶段 0 验证
 
-SvelteKit + Supabase 搭建的单主播歌单站。观众查歌、筛选、提交愿望单；主播后台管理曲库、导入网易云歌曲、处理请求。
+这里是 songlist-qk 的 `next` 分支，用于测试 SvelteKit、Cloudflare Workers 和 D1 的首次部署与升级。旧版保留在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)，重写前的快照见 [archive/main-2026-12-14](https://github.com/vtbs-infra/songlist-qk/tree/archive/main-2026-12-14)。
 
-前台 `/` · 后台登录 `/admin/login` · 后台 `/admin`
+当前只包含两个示例业务表和迁移记录，没有正式会话、登录限流、曲库管理或导入界面。请只用测试数据、独立的测试密码和新的 Worker，不要绑定旧站域名或已有数据库。
 
-## 快速开始
+## 部署测试站
 
-```bash
-npm install
-cp .env.example .env   # 填入下方环境变量
-# 在 Supabase SQL Editor 执行 supabase/schema.sql
-npm run dev
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vtbs-infra/songlist-qk/tree/next)
+
+此按钮用于验证非默认分支部署。请确认来源为 `vtbs-infra/songlist-qk` 的 `next` 分支，仓库根目录应有 `cloudflare.config.ts`。如果只识别到 `main` 或提示仓库无效，请停止部署。已连接原仓库的维护者可在 Workers Builds 中选择 `next` 为测试 Worker 的构建分支，关闭其他分支的自动构建。
+
+1. 点击按钮，用测试账号登录 Cloudflare，选择 GitHub 上的新仓库和独立的 Worker 名称。检查构建命令为 `npx cf build`，部署命令为 `npx cf deploy --prebuilt`。
+2. 部署完成后，在 Worker 的绑定页面确认有名为 `DB` 的 D1 数据库。此时访问 `/admin` 应显示配置指引。
+3. 在 Worker 设置中的 **Variables and Secrets** 添加类型为 **Secret** 的 `ADMIN_PASSWORD`，保存并部署。请勿填写到代码或 GitHub 仓库中。
+4. 返回 `/admin`，输入刚设置的测试密码并提交。初次执行应显示迁移版本 2。再次提交应保持同一版本。访问 `/api/catalog` 应返回空数组。
+
+## 从零复现
+
+推荐 Node 24.22.1 与 npm。CLI 随依赖安装，全部本地测试无需 Cloudflare 账户。需允许本机监听回环地址。
+
+```sh
+npm ci
+npm run verify
 ```
 
-要求 Node 20.19+ 或 22.12+（Vite 8）。
+verify 依次生成 Cloudflare 类型，运行 Svelte 检查、Vitest、生产构建、Miniflare 集成测试和部署预检。预检只运行 cf deploy --prebuilt --dry-run。集成测试使用一次性本地 D1，主动模拟迁移记录被修改和表名冲突，因此会有两条预期的失败日志。以 PASS 和退出码判断结果。
 
-## 环境变量
+### 手动验证
 
-| 变量                              | 说明                                                     |
-| --------------------------------- | -------------------------------------------------------- |
-| `PUBLIC_SUPABASE_URL`             | Supabase 项目 URL                                        |
-| `PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key，格式为 `sb_publishable_...`             |
-| `SUPABASE_SECRET_KEY`             | Secret key，格式为 `sb_secret_...`，仅服务端使用         |
-| `AUTH_SECRET`                     | 用于签名 admin session cookie 的随机串，建议至少 32 字节 |
+1. 启动 npm run dev，访问终端显示的地址和 /admin。没有 ADMIN_PASSWORD 时只显示配置说明，不创建业务表。
+2. 停止开发服务器。在根目录创建未跟踪的 .dev.vars 文件，参考 .dev.vars.example 设置一个只用于本地的非空 ADMIN_PASSWORD。重新启动 npm run dev。
+3. 在 /admin 提交本地密码。成功时显示迁移版本 2。再提交一次，版本仍然是 2。访问 /api/catalog 查看空目录。/media/avatar 没有数据时返回 404。
+4. npm run preview 使用 Vite 的 local-preview 模式重新构建并启动预览。它只在此模式声明 Secret 名称。预览后执行 npm run build 恢复生产构建，再运行 npm run smoke 或 npm run dry-run。
 
-生成 `AUTH_SECRET` 示例：
+## 配置选择
 
-```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-```
+- cf 1.1.0、adapter-cloudflare 10.0.0、SvelteKit 3.5.2、TypeScript 6.0.3。package-lock.json 固定依赖树。Adapter 10 自身仍间接依赖 Wrangler，项目没有 Wrangler 配置，也不直接调用它。
+- cloudflare.config.ts 只声明无资源 ID 的 DB，生产构建不要求预先存在 ADMIN_PASSWORD。由 Dashboard 添加 Secret 并在后续部署中保留的行为需要在测试账号上验证。请勿把密码放到配置、仓库或构建参数。
+- 本地 cf dev 通过 Vite 在开发模式载入 .dev.vars。服务端优先读 Worker 绑定，开发时允许回退到本地环境变量。vite preview 仅向 Worker 提供声明过的绑定，因此使用独立的 local-preview 模式。生产构建仍用 cf build。
+- npm run db:generate 用 Drizzle Kit 生成 SQL 和 journal。此项目使用自己的 app_migrations 表，不和 CLI 的 d1_migrations 混用。迁移文件放在 migrations 根目录，按 Drizzle 的语句分隔标记拆分。已执行的文件只可追加新版本。复杂数据回填、外键重建及大量历史迁移未测。
 
-把输出结果填入本地 `.env` 和部署平台环境变量即可。
+## 迁移与测试
 
-管理员登录走 Supabase Auth。**任何能在 Supabase 登录的账号都能进后台**，请只在 Auth 中创建受信任的账号。
+管理员提交密码并校验成功后才执行迁移。前台不会发起迁移。数据库每次使用同一个 D1 batch 提交某一版本的记录和该版本的 SQL，记录包含顺序、名称与文件校验和。失败时保留更早的成功版本。数据库已比代码新或校验和不符时停止。此处只验证两步迁移，不承诺无限次迁移能在一个请求中执行完毕。
 
-## 脚本
+| 测试 | 本地结果 |
+| --- | --- |
+| 空库、无密码、错误密码 | 未建业务表，前台不触发迁移 |
+| 8 个并发初始化请求与再次提交 | 两个迁移记录，各执行一次 |
+| 修改历史校验和 | 拒绝继续迁移 |
+| 第二次迁移冲突 | 第二步版本记录回滚，前一步保留，读取已有快照后可重试成功 |
+| 3,000 / 5,000 首合成曲目 | 分别为 520,551 / 868,334 字节，主键读取各一行 |
+| 通过生产构建处理请求 | /api/catalog 先 MISS 后 HIT，/media/avatar 返回与写入相同的 WebP 字节 |
 
-| 命令                   | 作用                                       |
-| ---------------------- | ------------------------------------------ |
-| `npm run dev`          | 启动开发服务器                             |
-| `npm run build`        | 生产构建                                   |
-| `npm run preview`      | 预览生产构建                               |
-| `npm run check`        | 类型 + Svelte 检查                         |
-| `npm run db:types`     | 从 `.env` 对应 Supabase 项目生成数据库类型 |
-| `npm run format`       | Prettier 格式化整个仓库                    |
-| `npm run format:check` | 只检查格式不写入                           |
+## 云端验收尚未完成
 
-提交时 husky pre-commit 会自动跑 `lint-staged`，对 staged 文件执行 `prettier --write`。`npm install` 会自动激活 hook。
+请在未绑定支付方式的新账号测试部署按钮。首次构建应执行 cf build，部署应执行 cf deploy --prebuilt。确认 D1 自动创建、未配置密码时禁止初始化、Dashboard 添加 Secret 后初始化成功。随后推送追加迁移，确认 D1 和密码保留、前台旧快照可读、管理员可升级，再单独验证上游同步。
 
-首次生成数据库类型前，先执行 `npx supabase login` 登录 Supabase CLI。之后 `npm run db:types` 会从 `.env` 的 `PUBLIC_SUPABASE_URL` 自动提取 project ref，并更新 `src/lib/server/database.types.ts`。
+若 Dashboard 手动配置的 Secret 在重新部署后丢失，则该方案未通过验收，需要调整 Secret 的声明或交付方式。不能把本地注入的测试值作为线上验证。
 
-## 部署
+还需实测免费版 Worker CPU、浏览器分批写入、长数据分片、缓存到期和大陆多地区访问。样本 JSON 由 Node 生成，不能推算线上生成快照的 CPU 时间。
 
-使用 `@sveltejs/adapter-auto`，Vercel / Netlify / Cloudflare Pages 等均可。部署前：
-
-- 托管平台配置全部环境变量
-- 在生产 Supabase 执行 `supabase/schema.sql`
-- 在 Supabase Auth 中至少创建一个管理员账号
-
-## 技术栈
-
-SvelteKit 2 · Svelte 5 · Vite 8 · Tailwind CSS 4 · Supabase · Zod 4 · `@neteasecloudmusicapienhanced/api`
-
-## 许可证
-
-本项目采用 `Parity Public License 7.0.0` 授权，详见根目录 `LICENSE`。
-
-如果你使用本软件开发、运行或分析其他软件，则相关软件也需要按照协议要求开放共享。
+参考 [cf 项目命令](https://developers.cloudflare.com/cf/projects/)、[部署按钮](https://developers.cloudflare.com/workers/platform/deploy-buttons/)、[D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/)。

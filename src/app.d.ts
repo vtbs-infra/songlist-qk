@@ -1,13 +1,6 @@
-declare global {
-  namespace App {
-    interface Locals {
-      isAdmin: boolean;
-    }
-
-    interface PageData {
-      isAdmin: boolean;
-    }
+declare namespace Cloudflare {
+  // Injected by the operator after deployment. Never a plaintext config binding.
+  interface Env {
+    ADMIN_PASSWORD?: string;
   }
 }
-
-export {};
