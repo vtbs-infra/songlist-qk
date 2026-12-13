@@ -4,7 +4,14 @@
 
 当前只包含两个示例业务表和迁移记录，没有正式会话、登录限流、曲库管理或导入界面。请只用测试数据、独立的测试密码和新的 Worker，不要绑定旧站域名或已有数据库。
 
-## 部署测试站
+## 在原仓库验证 Workers Builds
+
+1. 在 Cloudflare 创建独立的测试 Worker，名称使用 `songlist-qk-phase0-cf`。首次从 Git 导入的页面如果没有分支选择器，可以先用 Hello World 初始化测试 Worker。
+2. 在该 Worker 的 **设置 → 构建 → 连接** 中选择 `vtbs-infra/songlist-qk`，把生产分支设为 `next`，关闭预览构建。这里的生产分支只用于该测试 Worker，GitHub 默认分支仍是 `main`。
+3. 等待分支识别完成，确认根目录为 `/`，构建命令为 `npx cf build`，部署命令为 `npx cf deploy --prebuilt`。保存后向 `next` 推送一次提交，在部署页核对提交和构建结果。
+4. 使用下面的第 2–4 步验收 D1 和管理员初始化。不要在构建变量里配置管理员密码。
+
+## 通过部署按钮复制测试站（待验证）
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vtbs-infra/songlist-qk/tree/next)
 
