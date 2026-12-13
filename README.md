@@ -78,3 +78,14 @@ verify 依次生成 Cloudflare 类型，运行 Svelte 检查、Vitest、生产�
 还需实测免费版 Worker CPU、浏览器分批写入、长数据分片、缓存到期和大陆多地区访问。样本 JSON 由 Node 生成，不能推算线上生成快照的 CPU 时间。
 
 参考 [cf 项目命令](https://developers.cloudflare.com/cf/projects/)、[部署按钮](https://developers.cloudflare.com/workers/platform/deploy-buttons/)、[D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/)。
+
+## 云端性能测试
+
+访问 `/admin/bench` 并输入运行时的管理员密码。授权仅限该路径、有效期 15 分钟。启动测试后请保持页面打开，单窗口运行，结束后可导出 JSON。退出会清除测试 Cookie。无需初始化业务表。请只在隔离测试站运行。
+
+- 固定使用 `phase0_bench_songs` 和 `phase0_bench_objects` 两张临时表。每组分别导入 3,000 首固定结构的模拟歌曲，每批 100、250、500 首，每批一次 D1 batch，每条 INSERT 50 行、100 个绑定参数。追加 2,000 首后测 5,000 首。正常运行写入 11,000 行模拟歌曲，另有清表、索引和快照写入。中途关闭页面可能留下测试表，下次运行会清空。
+- 分别由 Worker 读取行、解析和重新编码 JSON，或由 D1 将已经编码好的 JSON 行按序拼接。后者依赖每一行均为合法的成品 JSON。服务端拒绝超过 1,500,000 字节的整行快照，另测 5 × 1,000 首分片。浏览器对读回结果逐字节校验。分片测试不包含多版本原子切换。
+- 单独测试无曲目首页 SSR、D1 回读、Cache API 命中、60 秒缓存更新和浏览器生成的 512×512 头像、1920×1080 背景 WebP。缓存探针约每 5 秒读取一次。Cache API 为各数据中心独立缓存，跨节点时可能提前看到新值。
+- 浏览器耗时包括请求和响应体传输，SQL 为 D1 元数据中的执行时间之和。首样本字节列显示生成或存取的对象大小，其他请求显示响应体大小。Worker CPU 需到 Cloudflare 的 Observability → Workers Logs 查看对应路径的调用记录，按时间或 Ray ID 核对。正常返回不等于 CPU 一定在 10 ms 以内。样本较少时 P95 仅作参考。
+
+参考 [Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)、[D1 限制](https://developers.cloudflare.com/d1/platform/limits/) 和 [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)。

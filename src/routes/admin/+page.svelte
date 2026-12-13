@@ -20,5 +20,6 @@
     </p>
   {/if}
   {#if form?.message}<p role="status">{form.message}</p>{/if}
+  <a href="/admin/bench">性能测试</a>
   <a href="/">返回首页</a>
 </main>

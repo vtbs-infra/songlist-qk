@@ -64,7 +64,7 @@ async function run(bindings, test) {
           .all()
       ).results.map((row) => row.name);
     const versions = () => db.prepare('SELECT count(*) AS n FROM app_migrations').first('n');
-    await test({ db, get, submit, tables, versions });
+    await test({ db, get, submit, tables, versions, mf });
   } finally {
     await mf.dispose();
   }
@@ -151,4 +151,78 @@ await run({ ADMIN_PASSWORD: password }, async ({ db, submit, versions, get }) =>
   assert.deepEqual(await db.prepare("SELECT body, revision FROM snapshots WHERE key='catalog'").first(),
     { body: '[42]', revision: 0 });
   console.log('PASS v2 served without writes, upgrade kept existing snapshot and defaulted revision to 0');
+});
+
+await run({ ADMIN_PASSWORD: password }, async ({ mf, db, submit, versions }) => {
+  const path = origin + '/admin/bench';
+  const auth = await mf.dispatchFetch(path + '?/login', {
+    method: 'POST', redirect: 'manual',
+    headers: { origin, 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html' },
+    body: new URLSearchParams({ password }).toString()
+  });
+  assert.equal(auth.status, 303);
+  assert.match(auth.headers.get('set-cookie'), /HttpOnly/);
+  const cookie = auth.headers.get('set-cookie').split(';')[0];
+  const call = (step, body, headers = { origin, cookie }) =>
+    mf.dispatchFetch(path + '/' + step, { method: 'POST', headers, body });
+  const ok = async (step, body) => {
+    const res = await call(step, body);
+    if (res.status !== 200) assert.fail(step + ' ' + res.status + ': ' + (await res.text()).slice(0, 120));
+    assert.match(res.headers.get('cache-control'), /no-store/);
+    return res;
+  };
+  assert.equal((await call('setup', undefined, { origin })).status, 403);
+  assert.equal((await call('setup', undefined, { cookie, origin: 'https://other.invalid' })).status, 403);
+  assert.equal((await call('setup', undefined, { origin, cookie: cookie + 'x' })).status, 403);
+  assert.equal(await submit(), 200);
+  await db.prepare("INSERT INTO snapshots(key,body) VALUES ('catalog','[99]')").run();
+  await ok('setup');
+  assert.equal((await call('batch-100', '{}')).status, 400);
+  assert.equal((await call('batch-501', '{}')).status, 404);
+  assert.equal((await call('sql-5000')).status, 409);
+  const songs = fixture(5000);
+  for (const size of [100, 250, 500]) {
+    await ok('clear');
+    const count = size === 500 ? 5000 : size;
+    for (let offset = 0; offset < count; offset += size) {
+      const res = await ok('batch-' + size, JSON.stringify({offset, songs: songs.slice(offset,offset+size)}));
+      const meta = await res.json();
+      assert.equal(meta.written, size);
+      assert.equal(meta.statements, size/50);
+    }
+  }
+  for (const count of [3000, 5000]) {
+    const text = JSON.stringify(songs.slice(0, count));
+    for (const method of ['js', 'sql']) {
+      const stats = await (await ok(method + '-' + count)).json();
+      assert.equal(stats.bytes, Buffer.byteLength(text));
+      assert.equal(await (await ok('read-' + count)).text(), text);
+    }
+    const key = crypto.randomUUID();
+    for (const expected of ['MISS','HIT']) {
+      const res = await ok('cache-' + count + '?key=' + key);
+      assert.equal(res.headers.get('x-phase0-cache'), expected);
+      assert.equal(res.headers.has('x-d1-stats'), expected === 'MISS');
+      assert.equal(await res.text(), text);
+    }
+  }
+  const parts = [];
+  for (let i = 0; i < 5; i++) {
+    await ok('make-part-' + i);
+    parts.push(...await (await ok('read-part-' + i)).json());
+  }
+  assert.deepEqual(parts, songs);
+  const img = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==','base64');
+  await ok('put-background', img);
+  assert.deepEqual(Buffer.from(await (await ok('get-background')).arrayBuffer()),img);
+  await ok('publish-1');
+  const probe = 'cache-probe?key=' + crypto.randomUUID();
+  assert.equal(await (await ok(probe)).text(), '1');
+  await ok('publish-2');
+  assert.equal(await (await ok(probe)).text(), '1');
+  await ok('cleanup');
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name GLOB 'phase0_bench_*'").first('n'),0);
+  assert.equal(await db.prepare("SELECT body FROM snapshots WHERE key='catalog'").first('body'),'[99]');
+  assert.equal(await versions(),journal.length);
+  console.log('PASS protected benchmark, D1 batches, snapshot equality, sharding, cache, BLOB, isolated cleanup');
 });

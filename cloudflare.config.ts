@@ -5,6 +5,7 @@ export default defineConfig(({ mode }) => ({
     name: 'songlist-qk-phase0-cf',
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],
+    observability: { enabled: true, redactQueryString: true, logs: { invocationLogs: true } },
     env: {
       DB: bindings.d1(),
       // Local Vite preview exposes only declared keys. Do not require a password on first deploy.
