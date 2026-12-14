@@ -29,7 +29,7 @@
       };
     });
   });
-  async function start() {
+  async function start(shards = false) {
     if (running) return;
     running = true;
     controller = new AbortController();
@@ -37,7 +37,7 @@
     ttl = [];
     started = new Date().toISOString();
     try {
-      ttl = await runBench(s => samples.push(s), msg => message = msg, controller.signal);
+      ttl = await runBench(s => samples.push(s), msg => message = msg, controller.signal, shards);
       message = failures.length ? '已完成，部分样本失败' : '全部完成';
     } catch (e) {
       message = controller.signal.aborted ? '已停止' : String(e);
@@ -72,7 +72,8 @@
       {#if running}
         <button onclick={() => controller.abort()}>停止测试</button>
       {:else}
-        <button onclick={start}>开始完整测试</button>
+        <button onclick={() => start()}>开始完整测试</button>
+        <button onclick={() => start(true)}>验证分片与原子发布</button>
       {/if}
       <button class="light" onclick={download} disabled={!samples.length}>导出 JSON</button>
       <form method="POST" action="?/logout"><button class="light" disabled={running}>退出</button></form>

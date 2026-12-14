@@ -212,6 +212,38 @@ await run({ ADMIN_PASSWORD: password }, async ({ mf, db, submit, versions }) => 
     parts.push(...await (await ok('read-part-' + i)).json());
   }
   assert.deepEqual(parts, songs);
+  await ok('sql-4000');
+  assert.deepEqual(await (await ok('read-4000')).json(), songs.slice(0,4000));
+  const expectText = async (step, value) => assert.equal(await (await ok(step)).text(),value);
+  assert.equal((await call('stage-v1-5')).status, 404);
+  for (let i = 0; i < 5; i++) await ok('stage-v1-' + i);
+  await expectText('activate-v1','1');
+  for (let i = 0; i < 4; i++) await ok('stage-v2-' + i);
+  await expectText('activate-v2','0');
+  await expectText('active','v1');
+  await ok('stage-v2-3');
+  await ok('stage-v2-4');
+  await expectText('activate-v2','1');
+  await expectText('activate-v1','0');
+  await expectText('active','v2');
+  await ok('clear');
+  await ok('stage-v1-0');
+  assert.deepEqual(await (await ok('read-v1-0')).json(), songs.slice(0,1000));
+  assert.deepEqual(await (await ok('read-v2-0')).json(), songs.slice(0,1000).reverse());
+  for (const size of ['64','96','128','target']) {
+    const chunk = Buffer.alloc((size === 'target' ? 64 : Number(size)) * 1024, 255);
+    const step = 'chunk-' + size + '-0';
+    assert.equal((await call('put-' + step, Buffer.alloc(chunk.length + 1))).status, 413);
+    await ok('put-' + step, chunk);
+    const key = crypto.randomUUID();
+    for (const expected of ['MISS','HIT']) {
+      const res = await ok('cache-' + step + '?key=' + key);
+      assert.equal(res.headers.get('x-phase0-cache'),expected);
+      assert.equal(res.headers.has('x-d1-stats'),expected === 'MISS');
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()), chunk);
+    }
+  }
+  console.log('PASS atomic switch, stale writer, pinned reads, chunk bounds and cold/hot binary reads');
   const img = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==','base64');
   await ok('put-background', img);
   assert.deepEqual(Buffer.from(await (await ok('get-background')).arrayBuffer()),img);

@@ -8,7 +8,7 @@ export type Sample = {
 type Update = (message: string) => void;
 
 // Deterministic, textured test images. Encode and verify on the client.
-async function webp(width: number, height: number) {
+async function webp(width: number, height: number, target = Infinity) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -27,14 +27,17 @@ async function webp(width: number, height: number) {
     }
   }
   ctx.putImageData(pixels, 0, 0);
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(b => b?.type === 'image/webp' ? resolve(b) : reject(Error('浏览器不支持 WebP')), 'image/webp', .78));
-  return new Uint8Array(await blob.arrayBuffer());
+  for (const quality of [.78, .55, .35, .2, .1, .05, .01]) {
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(b => b?.type === 'image/webp' ? resolve(b) : reject(Error('浏览器不支持 WebP')), 'image/webp', quality));
+    if (blob.size <= target) return new Uint8Array(await blob.arrayBuffer());
+  }
+  throw Error('无法压缩到指定大小');
 }
 
-export async function runBench(report: (sample: Sample) => void, update: Update, signal: AbortSignal) {
+export async function runBench(report: (sample: Sample) => void, update: Update, signal: AbortSignal, shards = false) {
   const songs = fixture(5000);
-  const key = crypto.randomUUID();
+  let key = crypto.randomUUID();
   const decoder = new TextDecoder();
   async function request(step: string, body?: BodyInit, expected?: string | Uint8Array) {
     const home = step === 'ssr';
@@ -65,6 +68,7 @@ export async function runBench(report: (sample: Sample) => void, update: Update,
             data.length !== expected.length || !data.every((v, i) => v === expected[i])) {
           throw Error(step + ' · 内容校验失败');
         }
+        return data;
       } else if (step === 'cache-probe') {
         return decoder.decode(data);
       } else {
@@ -99,6 +103,73 @@ export async function runBench(report: (sample: Sample) => void, update: Update,
   update('准备临时表');
   await request('setup');
   try {
+    if (shards) {
+      // A long tail of 10% longer titles puts 4,000 rows near 800,000 bytes.
+      songs.forEach((s, i) => { if (i % 10 === 0) s.title += '长'.repeat(88); });
+      await upload(250, 0, 5000);
+      const nearLimit = JSON.stringify(songs.slice(0, 4000));
+      await attempt(async () => {
+        for (let i = 0; i < 3; i++) {
+          await request('sql-4000');
+          await request('read-4000', undefined, nearLimit);
+        }
+      });
+      async function checkParts(version: string) {
+        for (let i = 0; i < 5; i++) {
+          const part = songs.slice(i * partSize, (i + 1) * partSize);
+          await request('read-' + version + '-' + i, undefined, JSON.stringify(version === 'v2' ? part.reverse() : part));
+        }
+      }
+      update('检查发布中断、重试和旧版读取');
+      for (let i = 0; i < 5; i++) await request('stage-v1-' + i);
+      await request('activate-v1', undefined, '1');
+      for (let i = 0; i < 4; i++) await request('stage-v2-' + i);
+      await request('activate-v2', undefined, '0');
+      await request('active', undefined, 'v1');
+      await checkParts('v1');
+      await request('stage-v2-3');
+      await request('stage-v2-4');
+      await request('activate-v2', undefined, '1');
+      await request('activate-v1', undefined, '0');
+      await request('active', undefined, 'v2');
+      await checkParts('v1');
+      await checkParts('v2');
+
+      const original = await webp(1920, 1080);
+      const compact = await webp(1920, 1080, 64 * 1024);
+      for (const size of [64, 96, 128, 'target'] as const) {
+        const bytes = size === 'target' ? compact : original;
+        const stride = (size === 'target' ? 64 : size) * 1024;
+        const chunks = Array.from({length: Math.ceil(bytes.length / stride)}, (_, i) =>
+          bytes.slice(i * stride, (i + 1) * stride));
+        const name = '-chunk-' + size + '-';
+        for (let trial = 0; trial < (size === 'target' ? 3 : 1); trial++) {
+          await attempt(async () => {
+            key = crypto.randomUUID();
+            update('WebP 分块读写和缓存 · ' + size);
+            for (const [i, chunk] of chunks.entries()) await request('put' + name + i, chunk);
+            // Measure the page shell independently before any background fetch.
+            await request('ssr');
+            for (let pass = 0; pass < 2; pass++) {
+              const assembled = new Uint8Array(bytes.length);
+              for (const [i, chunk] of chunks.entries()) {
+                const data = await request('cache' + name + i, undefined, chunk);
+                if (!(data instanceof Uint8Array)) throw Error('缺失分块');
+                assembled.set(data, i * stride);
+              }
+              if (!assembled.every((b, i) => b === bytes[i])) throw Error('图片拼接失败');
+              const start = performance.now();
+              const bitmap = await createImageBitmap(new Blob([assembled], {type: 'image/webp'}));
+              const ok = bitmap.width === 1920 && bitmap.height === 1080;
+              bitmap.close();
+              if (!ok) throw Error('解码尺寸不符');
+              update('拼接和解码完成 · ' + (performance.now() - start).toFixed(1) + ' ms');
+            }
+          });
+        }
+      }
+      return [];
+    }
     for (let i = 0; i < 5; i++) await request('ssr');
     let lastSize = 0;
     const succeeded: number[] = [];
