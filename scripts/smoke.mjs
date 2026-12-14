@@ -214,8 +214,8 @@ for (const baseline of [2, 3, 4]) {
 }
 
 // Exercise a real upgrade where the credential and site predate the next index.
-await run(async ({ db, post, get, versions }) => {
-  cookieFrom(await post(setup));
+async function seedV5(db, post) {
+  const cookie = cookieFrom(await post(setup));
   const tag = '0005_index_linked_requests';
   const step = journal.find((item) => item.tag === tag);
   assert.equal(step.idx, 5);
@@ -225,6 +225,11 @@ await run(async ({ db, post, get, versions }) => {
     db.prepare("INSERT INTO snapshots(key,body) VALUES('catalog','[77]')"),
     db.prepare("UPDATE site_settings SET theme='plum',mode='dark'")
   ]);
+  return cookie;
+}
+
+await run(async ({ db, post, get, versions }) => {
+  await seedV5(db, post);
   const site = await (await get('/api/site')).json();
   assert.deepEqual(Object.keys(site).sort(), [
     'announcement',
@@ -256,4 +261,28 @@ await run(async ({ db, post, get, versions }) => {
   console.log(
     'PASS only authenticated login upgrades a populated v5 database and preserves the public snapshot'
   );
+});
+
+await run(async ({ db, post, get, versions }) => {
+  const oldCookie = await seedV5(db, post);
+  const site = await (await get('/api/site')).json();
+  await db.prepare('DELETE FROM admin WHERE id=1').run();
+  assert.equal((await get(sessionPath, oldCookie)).status, 401);
+  const page = await (await get('/admin')).text();
+  assert.match(page, /重设管理密码/);
+  const newSalt = page.match(/name="salt"[^>]+value="([a-f0-9-]{36})"/)?.[1];
+  assert.ok(newSalt && newSalt !== salt);
+  assert.equal(await versions(), 5);
+  const newPassword = crypto.randomUUID();
+  const next = { salt: newSalt, credential: await deriveCredential(newPassword, newSalt) };
+  cookieFrom(await post({ ...setup, ...next, name: '替换' }));
+  assert.equal(await versions(), journal.length);
+  assert.deepEqual(await (await get('/api/site')).json(), site);
+  assert.deepEqual(await (await get('/api/catalog')).json(), [77]);
+  assert.equal((await get(sessionPath, oldCookie)).status, 401);
+  const oldPassword = await deriveCredential(password, newSalt);
+  assert.equal((await post({ ...login, salt: newSalt, credential: oldPassword })).status, 403);
+  cookieFrom(await post({ ...login, ...next }));
+  assert.equal(await versions(), journal.length);
+  console.log('PASS v5 password recovery upgrades once, preserves the site and revokes old access');
 });
