@@ -132,10 +132,10 @@ await run({ ADMIN_PASSWORD: password }, async ({ db, submit, versions, get }) =>
   console.log('PASS failed step rolled back, snapshot preserved, retry applied remaining steps');
 });
 
-await run({ ADMIN_PASSWORD: password }, async ({ db, submit, versions, get }) => {
-  // Recreate the deployed v2 schema before the first admin request to the new Worker.
+for (const baseline of [2, 3]) await run({ ADMIN_PASSWORD: password }, async ({ db, submit, versions, get }) => {
+  // Recreate a deployed schema before the first admin request to the new Worker.
   await db.prepare('CREATE TABLE app_migrations (idx INTEGER PRIMARY KEY, tag TEXT NOT NULL UNIQUE, checksum TEXT NOT NULL)').run();
-  for (const { idx, tag } of journal.slice(0, 2)) {
+  for (const { idx, tag } of journal.slice(0, baseline)) {
     const sql = readFileSync(`migrations/${tag}.sql`, 'utf8').replaceAll('\r\n', '\n');
     await db.prepare(sql).run();
     await db.prepare('INSERT INTO app_migrations VALUES (?, ?, ?)')
@@ -145,12 +145,12 @@ await run({ ADMIN_PASSWORD: password }, async ({ db, submit, versions, get }) =>
   const response = await get('/api/catalog');
   assert.equal(response.headers.get('x-phase0-cache'), 'MISS');
   assert.deepEqual(await response.json(), [42]);
-  assert.equal(await versions(), 2);
+  assert.equal(await versions(), baseline);
   assert.equal(await submit(), 200);
   assert.equal(await versions(), journal.length);
-  assert.deepEqual(await db.prepare("SELECT body, revision FROM snapshots WHERE key='catalog'").first(),
-    { body: '[42]', revision: 0 });
-  console.log('PASS v2 served without writes, upgrade kept existing snapshot and defaulted revision to 0');
+  assert.deepEqual(await db.prepare("SELECT body, revision, parts FROM snapshots WHERE key='catalog'").first(),
+    { body: '[42]', revision: 0, parts: 1 });
+  console.log('PASS v' + baseline, 'served without writes, upgrade kept single-part snapshot');
 });
 
 await run({ ADMIN_PASSWORD: password }, async ({ mf, db, submit, versions }) => {
