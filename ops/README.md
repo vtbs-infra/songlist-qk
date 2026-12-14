@@ -2,18 +2,23 @@
 
 上游在 `next` 开发，正式发布时由维护者将 package.json、锁文件和同一提交上的稳定标签对应起来。例如包版本 1.0.0 对应 v1.0.0。发布标签应保持不变。开发版 0.1.0-dev 不启动同步。
 
-## 部署者副本
+## 一次性开启自动更新
 
-[同步工作流](../.github/workflows/sync.yml) 在副本的默认分支上执行。main 推送、每天 03:23 UTC 的计划任务和 Actions 手动运行均可触发。在上游仓库跳过该任务。副本需要保留工作流文件、启用 Actions，并允许工作流写入默认分支。上游须公开可读。
+首装无需配置更新。需要自动更新时，登录站点管理页，点击「开启自动更新」。填写部署按钮创建的 GitHub 仓库地址，核对仓库名，打开 GitHub 编辑器。只在信任上游时提交。此操作允许上游维护的同步流程写入你的部署仓库并触发 Cloudflare 构建。
 
-**先检查副本中是否有 `.github/workflows/sync.yml`。** [M1 部署按钮实测](../docs/benchmarks/m1-deploy.md)中，首次生成的仓库缺少工作流。仅在演练时，可从与副本版本相符的可信源标签复制该文件，核对上游地址和写权限，原样提交到副本默认分支。无需复制 ci.yml。检查首次同步日志和基线文件后再发布下个演练标签。此操作会启用自动更新，可能触发 Cloudflare 构建。
+1. 在你的部署仓库默认分支创建 `.github/workflows/update.yml`。引导链接按 main 生成。若使用其他默认分支，手动选择该分支。预填失败时，复制管理页提供的完整内容或[调用文件模板](update.yml)。不需要复制上游的工作流实现，不填写令牌、密码或 Secret。
+2. 确认 Actions 允许调用上游的公开工作流，默认分支允许任务写入。提交后，打开 Actions → 自动更新歌单。首轮运行会写入 `.songlist-upstream`，并在有新版本时一起升级。如未触发，选择 Run workflow，在默认分支运行。
+3. 等待 Workers Builds 完成，刷新后台核对版本。如提示数据库落后，退出后重新登录。后台只能识别构建时的调用文件，不能判断 Actions 是否启用、定时任务是否执行或发布是否成功。
+4. 此后每天 03:23 UTC（新加坡时间 11:23）检查稳定版本。可在 Actions 手动运行、停用或重新启用。[公开仓库连续 60 天无活动时定时任务可能停用](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)。版本落后时先看 Actions，再看 Workers Builds。
 
-1. 首次运行从本地版本号解析上游稳定标签和对应的完整 SHA。通过校验后自动生成 .songlist-upstream，后续验证标签与 SHA 是否仍一致。没有可对应的标签时停止。
-2. 在上游稳定标签中按版本号选最新版本，排除预发布。校验祖先关系和同步工作流，应用新旧提交间的差异，跳过 .github 和基线文件。保留副本本地配置。同步本身不运行新拉取的代码，更新推送后 Cloudflare 会构建这些代码。启用自动更新意味着信任上游发布者。
-3. 同步脚本本身变化、标签移动、版本不符、三方合并冲突或推送竞争会使任务失败。检查 Actions 日志和双方差异后人工处理，禁止强推或随意改写基线。仓库同步成功也可能发生 Cloudflare 部署失败，需另查 Workers Builds。
-4. 管理页显示运行包版本和最新稳定标签。管理员浏览器会无凭据请求 GitHub 公开标签列表，查询失败不影响管理。公开仓库长时间无活动可能停用计划任务，参见 [GitHub 计划触发规则](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。落后时检查 Actions → Sync songlist releases，重新启用或手动运行。
+旧演练副本若已手动复制完整的 `.github/workflows/sync.yml`，直接用同一演练源的调用模板替换原文件，保留文件名和原有基线。无需再建 update.yml。不要同时保留两份任务。正式上游与演练源不能混用。
 
-`bash scripts/test-sync.sh` 从 YAML 提取真实运行脚本，限制 Git 仅用 file 协议，在临时仓库验证基线、升级和冲突。线上步骤见 [M1 验收清单](../docs/benchmarks/m1-deploy.md)。
+## 维护约定
+
+- 部署者仓库只保存调用文件。它通过 `uses: vtbs-infra/songlist-qk/.github/workflows/sync.yml@main` 引用上游，授予调用方仓库的 `contents: write`，不继承其他 Secret。只有默认分支执行同步。上游应保护 main，审查同步实现变更，保持文件路径与无参数调用接口兼容。切勿创建同名 main 标签。
+- 同步逻辑跟随上游 main，应用代码只跟随稳定版本标签。首次运行依据部署仓库的 package.json 解析上游基线。后续验证记录中的标签和完整 SHA，检查新旧版本祖先关系。忽略预发布，按版本号选择最新稳定版本。
+- 三方合并只应用版本间差异，排除整个 `.github` 和基线文件，保留部署者的其他修改。工作流实现更新不会要求部署者修改调用文件。同步过程中不运行拉取的新应用代码。标签移动、基线不符、分叉、冲突或推送竞争时停止。检查日志和差异，禁止强推或随意重写基线。
+- 发布前确认上游 main 已提供可复用工作流，且正式标签指向同版本提交。开发分支的引导仅供预览。上游运行 `bash scripts/test-sync.sh` 做文件协议演练。线上验证见 [M1 验收记录](../docs/benchmarks/m1-deploy.md)。
 
 ## M0 测试站过渡
 
