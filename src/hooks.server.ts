@@ -1,19 +1,18 @@
 import { redirect, type Handle } from '@sveltejs/kit';
-
-import { verifyAdminSession } from '$lib/server/auth';
+import { verifySessionCookie } from '$lib/server/auth';
 
 export const handle: Handle = async ({ event, resolve }) => {
-  event.locals.isAdmin = verifyAdminSession(event.cookies);
+  event.locals.isAdmin = await verifySessionCookie(event.cookies, event.platform);
 
-  const pathname = event.url.pathname;
-  const isAdminArea = pathname === '/admin' || pathname.startsWith('/admin/');
-  const isLoginPage = pathname === '/admin/login';
+  const routeId = event.route.id ?? '';
+  const isLoginRoute = routeId === '/admin/login';
+  const isAdminRoute = routeId === '/admin' || routeId.startsWith('/admin/');
 
-  if (isAdminArea && !isLoginPage && !event.locals.isAdmin) {
+  if (isAdminRoute && !isLoginRoute && !event.locals.isAdmin) {
     redirect(303, '/admin/login');
   }
 
-  if (isLoginPage && event.locals.isAdmin) {
+  if (isLoginRoute && event.locals.isAdmin) {
     redirect(303, '/admin');
   }
 

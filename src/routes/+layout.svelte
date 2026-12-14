@@ -1,54 +1,80 @@
 <script lang="ts">
   import '../app.css';
-
-  import { getCurrentYearInShanghai } from '$lib/datetime';
+  import { browser } from '$app/environment';
+  import { page } from '$app/state';
+  import { onMount, type Snippet } from 'svelte';
   import Header from '$lib/components/Header.svelte';
-  import { Toaster } from 'svelte-sonner';
-
-  import type { Snippet } from 'svelte';
+  import ToastContainer from '$lib/components/ui/ToastContainer.svelte';
+  import { sanitizeCustomCss } from '$lib/theme-presets';
+  import { theme } from '$lib/theme.svelte';
+  import { getCurrentYear } from '$lib/utils';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
-  const currentYear = getCurrentYearInShanghai();
+  const year = getCurrentYear();
+  const isAdminPage = $derived(page.url.pathname.startsWith('/admin'));
+
+  const customStyleTag = $derived.by(() => {
+    // Strictly isolate admin-authored custom CSS to the public homepage '/' (never admin, login, or 404 pages)
+    if (page.route.id !== '/') return '';
+    const customCss = sanitizeCustomCss(data.settings.customCss);
+    if (!customCss) return '';
+    return `<style id="fermata-custom-theme">${customCss}</style>`;
+  });
+
+  // Sync preset, font and radius attributes to <html> immediately on client updates
+  $effect(() => {
+    if (!browser) return;
+    const root = document.documentElement;
+    root.dataset.preset = data.settings.themePreset;
+    root.dataset.font = data.settings.fontStyle;
+    root.dataset.radius = data.settings.radiusStyle;
+  });
+
+  onMount(() => {
+    theme.init(data.settings.defaultColorMode);
+  });
 </script>
 
 <svelte:head>
-  <title>QingKong Songlist</title>
-  <meta name="description" content="单主播 VTuber 歌单站，支持公开歌单展示、搜索筛选、愿望单提交与后台管理。" />
+  <title>{data.settings.heroTitle} · {data.settings.siteName}</title>
+  <meta name="description" content="{data.settings.heroTitle} — {data.settings.tagline || '个人公开歌单与点歌愿望单'}" />
+  {#if customStyleTag}
+    {@html customStyleTag}
+  {/if}
 </svelte:head>
 
-<div class="flex min-h-screen flex-col">
-  <div class="pointer-events-none fixed inset-0 -z-10 opacity-0 transition-opacity duration-300 dark:opacity-100">
-    <div
-      class="absolute top-[-18rem] left-[-14rem] h-[36rem] w-[36rem] rounded-full bg-[#2563eb]/20 blur-[120px]"
-    ></div>
-    <div class="absolute top-24 right-[-16rem] h-[34rem] w-[34rem] rounded-full bg-[#14b8a6]/10 blur-[120px]"></div>
-  </div>
+<div
+  class="flex min-h-screen flex-col text-[var(--text-primary)] {isAdminPage
+    ? 'bg-[var(--bg-canvas)]'
+    : 'theme-canvas-surface'}"
+  data-preset={data.settings.themePreset}
+  data-font={data.settings.fontStyle}
+  data-radius={data.settings.radiusStyle}
+>
+  <Header isAdmin={data.isAdmin} siteName={data.settings.siteName} />
 
-  <Header isAdmin={data.isAdmin} />
+  {#if data.dbError}
+    <div class="container-pub pt-6">
+      <div class="alert alert-danger">{data.dbError}</div>
+    </div>
+  {/if}
 
-  <main class="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-16 lg:px-6 lg:pt-10">
+  <main class="flex-1">
     {@render children()}
   </main>
 
-  <footer class="site-footer">
-    <div class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6 lg:px-6">
-      <p class="text-xs text-[var(--color-text-muted)]">
-        © {currentYear} QingKong Songlist
-      </p>
-      <p class="text-xs text-[var(--color-text-muted)]">由 SvelteKit 驱动</p>
+  <footer class="mt-auto border-t border-[var(--border-hairline)] py-6 text-xs text-[var(--text-muted)]">
+    <div class="container-pub flex flex-wrap items-center justify-between gap-3">
+      <span class="font-mono-num">© {year} {data.settings.siteName}</span>
+      <a
+        href={data.isAdmin ? '/admin' : '/admin/login'}
+        class="transition-colors hover:text-[var(--text-primary)]"
+      >
+        {data.isAdmin ? '管理后台' : '管理入口'}
+      </a>
     </div>
   </footer>
 </div>
 
-<Toaster
-  position="top-right"
-  richColors
-  closeButton
-  toastOptions={{
-    duration: 3500,
-    classes: {
-      toast: 'qk-toast'
-    }
-  }}
-/>
+<ToastContainer />

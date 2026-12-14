@@ -1,80 +1,119 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
-
-import { dev } from '$app/environment';
-import { authSecret } from '$lib/server/env';
-import { supabasePublic } from '$lib/server/supabase';
 import type { Cookies } from '@sveltejs/kit';
 
-const sessionCookieName = 'songlist_admin_session';
-const sessionMaxAgeSeconds = 60 * 60 * 24 * 7;
+export const SESSION_COOKIE_NAME = 'fermata_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
 
-const signValue = (value: string) => createHmac('sha256', authSecret).update(value).digest('hex');
+const encoder = new TextEncoder();
 
-const buildCookieValue = () => {
-  const payload = `admin:${Date.now()}`;
-  const signature = signValue(payload);
+const toHex = (bytes: Uint8Array): string =>
+  Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+
+const constantTimeEqual = (a: Uint8Array, b: Uint8Array): boolean => {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+};
+
+const sha256 = async (value: string): Promise<Uint8Array> => {
+  const buf = await crypto.subtle.digest('SHA-256', encoder.encode(value));
+  return new Uint8Array(buf);
+};
+
+const hmacSign = async (secret: string, payload: string): Promise<string> => {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(payload));
+  return toHex(new Uint8Array(sig));
+};
+
+export const getAdminPassword = (platform?: App.Platform): string => {
+  const fromPlatform = platform?.env?.ADMIN_PASSWORD?.trim();
+  if (fromPlatform) return fromPlatform;
+  if (typeof process !== 'undefined' && process.env?.ADMIN_PASSWORD?.trim()) {
+    return process.env.ADMIN_PASSWORD.trim();
+  }
+  return '';
+};
+
+const getSessionSecret = (platform?: App.Platform): string => {
+  const pwd = getAdminPassword(platform);
+  // Session verification always depends on ADMIN_PASSWORD being configured.
+  if (!pwd) return '';
+
+  const explicit =
+    platform?.env?.SESSION_SECRET?.trim() ||
+    (typeof process !== 'undefined' ? process.env?.SESSION_SECRET?.trim() : '');
+  return explicit ? `${explicit}::${pwd}` : `fermata-v1::${pwd}`;
+};
+
+export const verifyAdminPassword = async (candidate: string, platform?: App.Platform): Promise<boolean> => {
+  const configured = getAdminPassword(platform);
+  if (!configured || !candidate) return false;
+  const [a, b] = await Promise.all([sha256(candidate), sha256(configured)]);
+  return constantTimeEqual(a, b);
+};
+
+export const createSessionToken = async (platform?: App.Platform): Promise<string> => {
+  const secret = getSessionSecret(platform);
+  if (!secret) throw new Error('ADMIN_PASSWORD 未配置。');
+  const expiresAt = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
+  const payload = `admin.${expiresAt}`;
+  const signature = await hmacSign(secret, payload);
   return `${payload}.${signature}`;
 };
 
-export const setAdminSession = (cookies: Cookies) => {
-  cookies.set(sessionCookieName, buildCookieValue(), {
+export const verifySessionCookie = async (cookies: Cookies, platform?: App.Platform): Promise<boolean> => {
+  const secret = getSessionSecret(platform);
+  if (!secret) return false;
+
+  const token = cookies.get(SESSION_COOKIE_NAME);
+  if (!token) return false;
+
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+
+  const [role, expRaw, sig] = parts;
+  if (role !== 'admin') return false;
+
+  const expiresAt = Number(expRaw);
+  if (!Number.isFinite(expiresAt) || expiresAt < Math.floor(Date.now() / 1000)) {
+    return false;
+  }
+
+  const expected = await hmacSign(secret, `${role}.${expRaw}`);
+  return constantTimeEqual(encoder.encode(sig), encoder.encode(expected));
+};
+
+export const setAdminSessionCookie = async (
+  cookies: Cookies,
+  url: URL,
+  platform?: App.Platform
+): Promise<void> => {
+  const token = await createSessionToken(platform);
+  cookies.set(SESSION_COOKIE_NAME, token, {
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
-    secure: !dev,
-    maxAge: sessionMaxAgeSeconds
+    secure: url.protocol === 'https:',
+    maxAge: SESSION_TTL_SECONDS
   });
 };
 
-export const clearAdminSession = (cookies: Cookies) => {
-  cookies.delete(sessionCookieName, {
-    path: '/'
+export const clearAdminSessionCookie = (cookies: Cookies, url: URL): void => {
+  cookies.delete(SESSION_COOKIE_NAME, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: url.protocol === 'https:'
   });
-};
-
-export const verifyAdminSession = (cookies: Cookies) => {
-  const raw = cookies.get(sessionCookieName);
-
-  if (!raw) {
-    return false;
-  }
-
-  const [payload, signature] = raw.split('.');
-
-  if (!payload || !signature) {
-    return false;
-  }
-
-  const provided = Buffer.from(signature, 'hex');
-  const expected = Buffer.from(signValue(payload), 'hex');
-
-  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
-    return false;
-  }
-
-  const issuedAt = Number(payload.split(':')[1]);
-
-  return Date.now() - issuedAt <= sessionMaxAgeSeconds * 1000;
-};
-
-export const loginAdmin = async ({
-  email,
-  password
-}: {
-  email: string;
-  password: string;
-}): Promise<{ ok: true } | { ok: false; message: string }> => {
-  const { error } = await supabasePublic.auth.signInWithPassword({
-    email: email.trim().toLowerCase(),
-    password
-  });
-
-  if (error) {
-    return {
-      ok: false,
-      message: '邮箱或密码错误。'
-    };
-  }
-
-  return { ok: true };
 };

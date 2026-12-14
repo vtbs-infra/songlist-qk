@@ -1,8 +1,12 @@
 node_modules
 .svelte-kit
-supabase/.temp
+.wrangler
 build
-.vercel
+dist
 .env
 .env.*
-!.env.example
+.dev.vars
+!.dev.vars.example
+wrangler.jsonc
+.DS_Store
+Thumbs.db

@@ -1,15 +1,13 @@
 <script lang="ts">
-  import type { ConfirmationTone } from '$lib/pending.svelte';
-  import Icon from '$lib/components/ui/Icon.svelte';
-  import { AlertDialog } from 'bits-ui';
+  import Dialog from '$lib/components/ui/Dialog.svelte';
 
   let {
-    open = $bindable(),
+    open = $bindable(false),
     title,
     description = '',
     confirmLabel = '确认',
     cancelLabel = '取消',
-    tone = 'default',
+    danger = false,
     onConfirm
   }: {
     open: boolean;
@@ -17,37 +15,23 @@
     description?: string;
     confirmLabel?: string;
     cancelLabel?: string;
-    tone?: ConfirmationTone;
+    danger?: boolean;
     onConfirm: () => void;
   } = $props();
 
-  const confirmClass = $derived(
-    tone === 'danger' ? 'button button-danger button-small' : 'button button-primary button-small'
-  );
+  const handleConfirm = () => {
+    open = false;
+    onConfirm();
+  };
 </script>
 
-<AlertDialog.Root bind:open>
-  <AlertDialog.Portal>
-    <AlertDialog.Overlay class="dialog-overlay" />
-    <AlertDialog.Content class="dialog-content">
-      <div class="dialog-header">
-        <div>
-          <AlertDialog.Title class="dialog-title">{title}</AlertDialog.Title>
-          {#if description}
-            <AlertDialog.Description class="dialog-description">{description}</AlertDialog.Description>
-          {/if}
-        </div>
-        <AlertDialog.Cancel class="dialog-close" aria-label="关闭">
-          <Icon name="close" size={18} />
-        </AlertDialog.Cancel>
-      </div>
-
-      <div class="flex flex-wrap justify-end gap-3">
-        <AlertDialog.Cancel class="button button-ghost button-small">
-          {cancelLabel}
-        </AlertDialog.Cancel>
-        <AlertDialog.Action type="button" class={confirmClass} onclick={onConfirm}>{confirmLabel}</AlertDialog.Action>
-      </div>
-    </AlertDialog.Content>
-  </AlertDialog.Portal>
-</AlertDialog.Root>
+<Dialog bind:open size="sm" {title} {description}>
+  <div class="flex items-center justify-end gap-2.5">
+    <button type="button" class="btn btn-secondary btn-sm" onclick={() => (open = false)}>
+      {cancelLabel}
+    </button>
+    <button type="button" class="btn btn-sm {danger ? 'btn-danger' : 'btn-primary'}" onclick={handleConfirm}>
+      {confirmLabel}
+    </button>
+  </div>
+</Dialog>

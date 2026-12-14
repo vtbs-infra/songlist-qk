@@ -1,324 +1,499 @@
 import { fail, redirect } from '@sveltejs/kit';
-
-import { inferSongLanguage } from '$lib/language';
-import { clearAdminSession } from '$lib/server/auth';
-import { getAdminDashboardData, resetDatabase as resetSonglistDatabase } from '$lib/server/catalog';
-import { getErrorMessage, getValidationMessage } from '$lib/server/errors';
+import { clearAdminSessionCookie } from '$lib/server/auth';
 import {
-  bulkUpdateSongsFormSchema,
-  deleteSongFormSchema,
-  maxPlaylistImportSongCount,
-  playlistImportFormValuesSchema,
-  playlistImportPayloadSchema,
-  playlistPreviewFormValuesSchema,
-  profileFormSchema,
-  requestDecisionFormSchema,
-  songFormSchema,
-  songPreviewFormValuesSchema
-} from '$lib/server/form-schemas';
-import { fetchNeteasePlaylistSongs, fetchNeteaseSong } from '$lib/server/netease';
-import { updateRequestStatus } from '$lib/server/requests';
-import { pageSettingsKeys, saveSettingImage, saveSettings } from '$lib/server/settings';
+  bulkUpdateSongs,
+  DatabaseUnavailableError,
+  DEFAULT_SETTINGS,
+  deleteSong,
+  deleteSongRequest,
+  getAdminDashboard,
+  handleSongRequest,
+  insertSongsBatch,
+  linkRequestToExistingSong,
+  listExistingSongKeys,
+  loadDemoSongsIntoCatalog,
+  resetAllData,
+  saveSettingsAndAssets,
+  saveSong,
+  type AssetUpload,
+  type BulkSongAction
+} from '$lib/server/db';
+import { parseImportInput } from '$lib/server/music-import';
+import type {
+  DefaultColorMode,
+  FontStyle,
+  ImportSource,
+  RadiusStyle,
+  SiteSettings,
+  SocialLink,
+  SongLanguage,
+  SongStatus,
+  ThemePreset
+} from '$lib/types';
 import {
-  bulkDeleteSongs,
-  bulkSetSongsPublic,
-  deleteSong as removeSong,
-  importSongs,
-  saveSong
-} from '$lib/server/songs';
-import { playlistPreviewSchema, songPreviewSchema } from '$lib/validators';
-
+  isDefaultColorMode,
+  isFontStyle,
+  isRadiusStyle,
+  isSongLanguage,
+  isSongStatus,
+  isThemePreset,
+  normalizeSongKey,
+  parseTagsInput
+} from '$lib/utils';
+import { sanitizeCustomCss } from '$lib/theme-presets';
 import type { Actions, PageServerLoad } from './$types';
 
-const avatarMaxBytes = 2 * 1024 * 1024;
-const backgroundMaxBytes = 5 * 1024 * 1024;
+const ALLOWED_DATA_URL_RE = /^data:(image\/(?:webp|jpeg|png|gif));base64,([A-Za-z0-9+/=]+)$/;
+const MAX_AVATAR_BYTES = 240_000;
+const MAX_AVATAR_B64_LEN = 325_000;
 
-export const load: PageServerLoad = async () => ({
-  dashboard: await getAdminDashboardData()
-});
+const matchesImageMagicBytes = (mimeType: string, bytes: Uint8Array): boolean => {
+  if (mimeType === 'image/png') {
+    return (
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (mimeType === 'image/jpeg') {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mimeType === 'image/gif') {
+    return (
+      bytes.length >= 6 &&
+      bytes[0] === 0x47 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x38 &&
+      (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+      bytes[5] === 0x61
+    );
+  }
+  if (mimeType === 'image/webp') {
+    return (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+};
+
+const validateImageDataUrl = (dataUrl: string): AssetUpload | null => {
+  const m = dataUrl.match(ALLOWED_DATA_URL_RE);
+  if (!m || m[2].length > MAX_AVATAR_B64_LEN) return null;
+  try {
+    const binary = atob(m[2]);
+    if (binary.length === 0 || binary.length > MAX_AVATAR_BYTES) return null;
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    if (!matchesImageMagicBytes(m[1], bytes)) return null;
+    return { mimeType: m[1], dataBase64: m[2] };
+  } catch {
+    return null;
+  }
+};
+
+const isSafeUrl = (value: string, allowRelative: boolean): boolean => {
+  if (!value) return true;
+  if (allowRelative && value.startsWith('/')) return !value.startsWith('//');
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
+const handleDbError = (err: unknown, fallback: string) => {
+  if (err instanceof DatabaseUnavailableError) {
+    return fail(503, { kind: 'error' as const, error: err.message });
+  }
+  return fail(400, { kind: 'error' as const, error: err instanceof Error ? err.message : fallback });
+};
+
+export const load: PageServerLoad = async ({ locals, parent, platform }) => {
+  if (!locals.isAdmin) {
+    redirect(303, '/admin/login');
+  }
+
+  const { settings, dbError } = await parent();
+  if (dbError) {
+    return {
+      dashboard: {
+        songs: [],
+        requests: [],
+        settings,
+        stats: { totalSongs: 0, publicSongs: 0, learningSongs: 0, pendingRequests: 0 },
+        usingMemoryDevFallback: false
+      },
+      dbError
+    };
+  }
+
+  return {
+    dashboard: await getAdminDashboard(settings, platform),
+    dbError: null as string | null
+  };
+};
 
 export const actions: Actions = {
-  saveSong: async ({ request }) => {
-    const parsed = songFormSchema.safeParse(await request.formData());
+  saveSong: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
 
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'error' as const,
-        adminError: getValidationMessage(parsed.error)
-      });
+    const fd = await request.formData();
+    const id = String(fd.get('id') ?? '').trim();
+    const title = String(fd.get('title') ?? '').trim();
+    const artist = String(fd.get('artist') ?? '').trim();
+    const languageRaw = String(fd.get('language') ?? '中文').trim();
+    const statusRaw = String(fd.get('status') ?? 'ready').trim();
+    const tagsRaw = String(fd.get('tagsInput') ?? '');
+    const note = String(fd.get('note') ?? '').trim();
+    const isPublic = fd.get('isPublic') === 'on' || fd.get('isPublic') === 'true';
+
+    if (!title) return fail(400, { kind: 'error' as const, error: '请填写歌曲名。' });
+    if (title.length > 120 || artist.length > 120 || note.length > 200) {
+      return fail(400, { kind: 'error' as const, error: '输入内容超出长度限制。' });
     }
+
+    const language: SongLanguage = isSongLanguage(languageRaw) ? languageRaw : '其他';
+    const status: SongStatus = isSongStatus(statusRaw) ? statusRaw : 'ready';
+    const tags = parseTagsInput(tagsRaw);
 
     try {
-      await saveSong(parsed.data);
-    } catch (error) {
-      return fail(500, {
-        kind: 'error' as const,
-        adminError: getErrorMessage(error)
-      });
+      await saveSong({ id: id || undefined, title, artist, language, status, tags, note, isPublic }, platform);
+      return {
+        kind: 'message' as const,
+        message: id ? `已保存《${title}》` : `已添加《${title}》`
+      };
+    } catch (err) {
+      return handleDbError(err, '保存歌曲失败。');
     }
-
-    return {
-      kind: 'success' as const,
-      adminMessage: '歌曲信息已保存。'
-    };
   },
 
-  deleteSong: async ({ request }) => {
-    const parsed = deleteSongFormSchema.safeParse(await request.formData());
-
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'error' as const,
-        adminError: getValidationMessage(parsed.error)
-      });
-    }
+  deleteSong: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    const fd = await request.formData();
+    const id = String(fd.get('id') ?? '').trim();
+    if (!id) return fail(400, { kind: 'error' as const, error: '缺少歌曲 ID。' });
 
     try {
-      await removeSong(parsed.data.id);
-    } catch (error) {
-      return fail(500, {
-        kind: 'error' as const,
-        adminError: getErrorMessage(error)
-      });
+      await deleteSong(id, platform);
+      return { kind: 'message' as const, message: '歌曲已删除。' };
+    } catch (err) {
+      return handleDbError(err, '删除失败。');
     }
-
-    return {
-      kind: 'success' as const,
-      adminMessage: '歌曲已删除。'
-    };
   },
 
-  bulkUpdateSongs: async ({ request }) => {
-    const parsed = bulkUpdateSongsFormSchema.safeParse(await request.formData());
+  bulkUpdateSongs: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    const fd = await request.formData();
+    const action = String(fd.get('bulkAction') ?? '').trim() as BulkSongAction;
+    const ids = fd.getAll('id').map((v) => String(v).trim()).filter(Boolean);
 
-    if (!parsed.success) {
-      return fail(400, { kind: 'error' as const, adminError: getValidationMessage(parsed.error) });
-    }
-
-    const { bulkAction, ids } = parsed.data;
-
-    if (ids.length === 0) {
-      return fail(400, { kind: 'error' as const, adminError: '请至少选择一首歌曲。' });
+    const validActions: BulkSongAction[] = [
+      'setPublic',
+      'setPrivate',
+      'setReady',
+      'setLearning',
+      'setResting',
+      'delete'
+    ];
+    if (!validActions.includes(action) || ids.length === 0) {
+      return fail(400, { kind: 'error' as const, error: '无效的批量操作。' });
     }
 
     try {
-      if (bulkAction === 'delete') {
-        const count = await bulkDeleteSongs(ids);
-        return { kind: 'success' as const, adminMessage: `已删除 ${count} 首歌曲。` };
+      const count = await bulkUpdateSongs(ids, action, platform);
+      const labelMap: Record<BulkSongAction, string> = {
+        setPublic: `已公开 ${count} 首曲目`,
+        setPrivate: `已隐藏 ${count} 首曲目`,
+        setReady: `已将 ${count} 首设为可唱`,
+        setLearning: `已将 ${count} 首设为学习中`,
+        setResting: `已将 ${count} 首设为暂不开放`,
+        delete: `已删除 ${count} 首曲目`
+      };
+      return { kind: 'bulk-message' as const, message: labelMap[action] };
+    } catch (err) {
+      return handleDbError(err, '批量操作失败。');
+    }
+  },
+
+  /* ADMIN-ONLY: Parse Netease / QQ Music / Plain Text playlists */
+  parseImport: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'import-error' as const, error: '未登录。' });
+    const fd = await request.formData();
+    const sourceRaw = String(fd.get('source') ?? 'auto').trim();
+    const input = String(fd.get('importInput') ?? '').trim();
+
+    const source: ImportSource =
+      sourceRaw === 'netease' || sourceRaw === 'qq' || sourceRaw === 'text' ? sourceRaw : 'auto';
+
+    try {
+      const existingKeys = await listExistingSongKeys(platform);
+      const preview = await parseImportInput(source, input, existingKeys);
+      return { kind: 'import-preview' as const, preview };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '解析失败，请检查链接或稍后重试。';
+      return fail(400, { kind: 'import-error' as const, error: msg, source, importInput: input });
+    }
+  },
+
+  confirmImport: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    const fd = await request.formData();
+    const payloadRaw = String(fd.get('tracksJson') ?? '');
+    const statusRaw = String(fd.get('defaultStatus') ?? 'ready');
+    const isPublic = fd.get('defaultPublic') === 'on' || fd.get('defaultPublic') === 'true';
+
+    const status: SongStatus = isSongStatus(statusRaw) ? statusRaw : 'ready';
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(payloadRaw);
+      if (!Array.isArray(parsed)) throw new Error();
+    } catch {
+      return fail(400, { kind: 'error' as const, error: '导入数据格式无效。' });
+    }
+
+    const entries = parsed
+      .slice(0, 300)
+      .filter((item): item is Record<string, unknown> => item !== null && typeof item === 'object')
+      .map((item) => ({
+        title: String(item.title ?? '').trim().slice(0, 120),
+        artist: String(item.artist ?? '').trim().slice(0, 120),
+        language: (isSongLanguage(String(item.language ?? '')) ? item.language : '其他') as SongLanguage,
+        status,
+        tags: Array.isArray(item.tags)
+          ? Array.from(new Set(item.tags.map((t) => String(t).trim()).filter(Boolean))).slice(0, 8)
+          : [],
+        note: '',
+        isPublic
+      }))
+      .filter((e) => e.title !== '');
+
+    if (entries.length === 0) {
+      return fail(400, { kind: 'error' as const, error: '请至少勾选一首有效曲目进行导入。' });
+    }
+
+    try {
+      const existingKeys = await listExistingSongKeys(platform);
+      const uniqueEntries: typeof entries = [];
+      let skipped = 0;
+      for (const entry of entries) {
+        const key = normalizeSongKey(entry.title, entry.artist);
+        if (existingKeys.has(key)) {
+          skipped++;
+          continue;
+        }
+        existingKeys.add(key);
+        uniqueEntries.push(entry);
       }
 
-      const makePublic = bulkAction === 'setPublic';
-      const count = await bulkSetSongsPublic(ids, makePublic);
-      return {
-        kind: 'success' as const,
-        adminMessage: `已${makePublic ? '公开' : '隐藏'} ${count} 首歌曲。`
-      };
-    } catch (error) {
-      return fail(500, { kind: 'error' as const, adminError: getErrorMessage(error) });
+      if (uniqueEntries.length === 0) {
+        return fail(400, { kind: 'error' as const, error: '所选曲目均已在曲库中，无需重复导入。' });
+      }
+
+      const inserted = await insertSongsBatch(uniqueEntries, platform);
+      const totalSkipped = skipped + (uniqueEntries.length - inserted);
+      if (inserted === 0) {
+        return fail(400, { kind: 'error' as const, error: '所选曲目均已在曲库中，无需重复导入。' });
+      }
+      const message =
+        totalSkipped > 0 ? `已导入 ${inserted} 首曲目（跳过 ${totalSkipped} 首重复）` : `已导入 ${inserted} 首曲目`;
+      return { kind: 'message' as const, message };
+    } catch (err) {
+      return handleDbError(err, '导入曲目失败。');
     }
   },
 
-  previewPlaylist: async ({ request }) => {
-    const formData = await request.formData();
-    const values = playlistPreviewFormValuesSchema.parse(formData);
-    const parsed = playlistPreviewSchema.safeParse(values);
+  handleRequest: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    const fd = await request.formData();
+    const id = String(fd.get('id') ?? '').trim();
+    const decision = String(fd.get('decision') ?? '').trim();
 
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'preview-parse-error' as const,
-        adminError: getValidationMessage(parsed.error),
-        playlistImport: values
-      });
+    if (!id || (decision !== 'accepted' && decision !== 'refused')) {
+      return fail(400, { kind: 'error' as const, error: '无效的愿望单操作。' });
     }
 
     try {
-      const playlistSongs = await fetchNeteasePlaylistSongs(parsed.data.playlistInput, maxPlaylistImportSongCount);
-
+      await handleSongRequest(id, decision, platform);
       return {
-        kind: 'preview-ready' as const,
-        adminMessage: `已解析 ${playlistSongs.length} 首歌曲，请勾选要导入的歌曲。`,
-        importPreview: {
-          sourceInput: parsed.data.playlistInput,
-          status: 'ready',
-          songs: playlistSongs.map((song) => ({
-            ...song,
-            language: inferSongLanguage(song.title, song.artist),
-            tagsInput: ''
-          }))
+        kind: 'message' as const,
+        message: decision === 'accepted' ? '已接受并加入曲库（学习中）' : '已标记为暂不采纳'
+      };
+    } catch (err) {
+      return handleDbError(err, '处理愿望失败。');
+    }
+  },
+
+  linkRequest: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    const fd = await request.formData();
+    const id = String(fd.get('id') ?? '').trim();
+    const songId = String(fd.get('songId') ?? '').trim();
+
+    if (!id || !songId) {
+      return fail(400, { kind: 'error' as const, error: '缺少必要参数。' });
+    }
+
+    try {
+      await linkRequestToExistingSong(id, songId, platform);
+      return { kind: 'message' as const, message: '已关联到曲库已有曲目' };
+    } catch (err) {
+      return handleDbError(err, '关联失败。');
+    }
+  },
+
+  deleteRequest: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    const fd = await request.formData();
+    const id = String(fd.get('id') ?? '').trim();
+    if (!id) return fail(400, { kind: 'error' as const, error: '缺少愿望 ID。' });
+
+    try {
+      await deleteSongRequest(id, platform);
+      return { kind: 'message' as const, message: '愿望记录已删除' };
+    } catch (err) {
+      return handleDbError(err, '删除失败。');
+    }
+  },
+
+  saveSettings: async ({ request, locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'settings-error' as const, error: '未登录。' });
+
+    const fd = await request.formData();
+    const siteName = String(fd.get('siteName') ?? '').trim().slice(0, 40) || DEFAULT_SETTINGS.siteName;
+    const heroTitle = String(fd.get('heroTitle') ?? '').trim().slice(0, 40);
+    const tagline = String(fd.get('tagline') ?? '').trim().slice(0, 120);
+    const announcement = String(fd.get('announcement') ?? '').trim().slice(0, 140);
+    const streamUrl = String(fd.get('streamUrl') ?? '').trim().slice(0, 260);
+    const streamLabel = String(fd.get('streamLabel') ?? '').trim().slice(0, 24) || DEFAULT_SETTINGS.streamLabel;
+    const extraLinksRaw = String(fd.get('extraLinksJson') ?? '[]');
+    const copyPrefix = String(fd.get('copyPrefix') ?? '').trim().slice(0, 20);
+    const avatarUrl = String(fd.get('avatarUrl') ?? '').trim().slice(0, 400);
+    const themePresetRaw = String(fd.get('themePreset') ?? 'vermilion').trim();
+    const fontStyleRaw = String(fd.get('fontStyle') ?? 'serif').trim();
+    const radiusStyleRaw = String(fd.get('radiusStyle') ?? 'balanced').trim();
+    const defaultColorModeRaw = String(fd.get('defaultColorMode') ?? 'system').trim();
+    const customCssRaw = String(fd.get('customCss') ?? '').slice(0, 8000);
+    const avatarDataUrl = String(fd.get('avatarDataUrl') ?? '').trim();
+    const clearAvatar = fd.get('clearAvatar') === '1';
+
+    if (!heroTitle) {
+      return fail(400, { kind: 'settings-error' as const, error: '主标题不能为空。' });
+    }
+    if (!isSafeUrl(streamUrl, false)) {
+      return fail(400, { kind: 'settings-error' as const, error: '主链接需以 http:// 或 https:// 开头。' });
+    }
+    if (!isSafeUrl(avatarUrl, true)) {
+      return fail(400, { kind: 'settings-error' as const, error: '头像图片地址格式不合法。' });
+    }
+
+    let extraLinks: SocialLink[] = [];
+    try {
+      const parsedLinks = JSON.parse(extraLinksRaw);
+      if (Array.isArray(parsedLinks)) {
+        for (const item of parsedLinks.slice(0, 4)) {
+          if (!item || typeof item !== 'object') continue;
+          const label = String((item as Record<string, unknown>).label ?? '').trim().slice(0, 24);
+          const url = String((item as Record<string, unknown>).url ?? '').trim().slice(0, 260);
+          if (!label && !url) continue;
+          if (!label || !url || !isSafeUrl(url, false)) {
+            return fail(400, {
+              kind: 'settings-error' as const,
+              error: '扩展链接需同时填写名称与有效的 http(s) 地址。'
+            });
+          }
+          extraLinks.push({ label, url });
         }
-      };
-    } catch (error) {
-      return fail(500, {
-        kind: 'preview-parse-error' as const,
-        adminError: getErrorMessage(error),
-        playlistImport: values
-      });
-    }
-  },
-
-  previewSong: async ({ request }) => {
-    const formData = await request.formData();
-    const values = songPreviewFormValuesSchema.parse(formData);
-    const parsed = songPreviewSchema.safeParse(values);
-
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'preview-parse-error' as const,
-        adminError: getValidationMessage(parsed.error),
-        songImport: values
-      });
+      }
+    } catch {
+      return fail(400, { kind: 'settings-error' as const, error: '扩展链接格式无效。' });
     }
 
-    try {
-      const song = await fetchNeteaseSong(parsed.data.songInput);
+    let avatarUpload: AssetUpload | null = null;
 
-      return {
-        kind: 'preview-ready' as const,
-        adminMessage: '已解析 1 首歌曲，请确认后导入。',
-        importPreview: {
-          sourceInput: parsed.data.songInput,
-          status: 'ready',
-          songs: [
-            {
-              ...song,
-              language: inferSongLanguage(song.title, song.artist),
-              tagsInput: ''
-            }
-          ]
-        }
-      };
-    } catch (error) {
-      return fail(500, {
-        kind: 'preview-parse-error' as const,
-        adminError: getErrorMessage(error),
-        songImport: values
-      });
-    }
-  },
-
-  importPlaylist: async ({ request }) => {
-    const values = playlistImportFormValuesSchema.safeParse(await request.formData());
-
-    if (!values.success) {
-      return fail(400, {
-        kind: 'error' as const,
-        adminError: getValidationMessage(values.error)
-      });
+    if (avatarDataUrl) {
+      avatarUpload = validateImageDataUrl(avatarDataUrl);
+      if (!avatarUpload) {
+        return fail(400, { kind: 'settings-error' as const, error: '头像图片无效、格式不匹配或压缩后仍超过限制。' });
+      }
     }
 
-    const parsed = playlistImportPayloadSchema.safeParse(values.data);
-
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'preview-import-error' as const,
-        adminError: getValidationMessage(parsed.error),
-        importPreview: values.data.importPreview
-      });
-    }
-
-    const { importPreview, songsToImport } = parsed.data;
-
-    try {
-      const importedCount = await importSongs(songsToImport);
-
-      return {
-        kind: 'success' as const,
-        adminMessage: `已从网易云导入 ${importedCount} 首歌曲。`
-      };
-    } catch (error) {
-      return fail(500, {
-        kind: 'preview-import-error' as const,
-        adminError: getErrorMessage(error),
-        importPreview
-      });
-    }
-  },
-
-  updateRequestStatus: async ({ request }) => {
-    const parsed = requestDecisionFormSchema.safeParse(await request.formData());
-
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'error' as const,
-        adminError: getValidationMessage(parsed.error)
-      });
-    }
-
-    try {
-      await updateRequestStatus(parsed.data);
-    } catch (error) {
-      return fail(500, {
-        kind: 'error' as const,
-        adminError: getErrorMessage(error)
-      });
-    }
-
-    return {
-      kind: 'success' as const,
-      adminMessage: '愿望状态已更新。'
+    const settings: SiteSettings = {
+      siteName,
+      heroTitle,
+      tagline,
+      announcement,
+      streamUrl,
+      streamLabel,
+      extraLinks,
+      copyPrefix,
+      avatarUrl,
+      themePreset: (isThemePreset(themePresetRaw) ? themePresetRaw : 'vermilion') as ThemePreset,
+      fontStyle: (isFontStyle(fontStyleRaw) ? fontStyleRaw : 'serif') as FontStyle,
+      radiusStyle: (isRadiusStyle(radiusStyleRaw) ? radiusStyleRaw : 'balanced') as RadiusStyle,
+      defaultColorMode: (isDefaultColorMode(defaultColorModeRaw) ? defaultColorModeRaw : 'system') as DefaultColorMode,
+      customCss: sanitizeCustomCss(customCssRaw)
     };
-  },
 
-  resetDatabase: async () => {
     try {
-      await resetSonglistDatabase();
-    } catch (error) {
+      await saveSettingsAndAssets(
+        settings,
+        { avatar: avatarUpload },
+        { avatar: clearAvatar },
+        platform
+      );
+      return { kind: 'message' as const, message: '页面设置已保存' };
+    } catch (err) {
       return fail(500, {
-        kind: 'error' as const,
-        adminError: getErrorMessage(error)
+        kind: 'settings-error' as const,
+        error: err instanceof Error ? err.message : '保存设置失败。'
       });
     }
-
-    return {
-      kind: 'success' as const,
-      adminMessage: '数据库已恢复到空白初始状态。'
-    };
   },
 
-  logout: async ({ cookies }) => {
-    clearAdminSession(cookies);
+  loadDemo: async ({ locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    try {
+      const added = await loadDemoSongsIntoCatalog(platform);
+      return {
+        kind: 'message' as const,
+        message: added > 0 ? `已载入 ${added} 首示例曲目` : '示例曲目已在曲库中'
+      };
+    } catch (err) {
+      return handleDbError(err, '载入示例失败。');
+    }
+  },
+
+  resetData: async ({ locals, platform }) => {
+    if (!locals.isAdmin) return fail(401, { kind: 'error' as const, error: '未登录。' });
+    try {
+      await resetAllData(platform);
+      return { kind: 'message' as const, message: '已清空全部曲目、愿望单与页面配置' };
+    } catch (err) {
+      return handleDbError(err, '清空数据失败。');
+    }
+  },
+
+  logout: async ({ cookies, url }) => {
+    clearAdminSessionCookie(cookies, url);
     redirect(303, '/admin/login');
-  },
-
-  saveProfile: async ({ request }) => {
-    const parsed = profileFormSchema.safeParse(await request.formData());
-
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'profile-error' as const,
-        adminError: getValidationMessage(parsed.error)
-      });
-    }
-
-    const { avatar: avatarFile, background: bgFile, heroTitle, bilibiliUrl } = parsed.data;
-    const hasAvatarFile = avatarFile !== undefined;
-    const hasBackgroundFile = bgFile !== undefined;
-
-    if (hasAvatarFile && avatarFile.size > avatarMaxBytes) {
-      return fail(400, { kind: 'profile-error' as const, adminError: '头像文件不能超过 2MB' });
-    }
-
-    if (hasBackgroundFile && bgFile.size > backgroundMaxBytes) {
-      return fail(400, { kind: 'profile-error' as const, adminError: '背景文件不能超过 5MB' });
-    }
-
-    try {
-      await saveSettings({
-        [pageSettingsKeys.heroTitle]: heroTitle,
-        [pageSettingsKeys.bilibiliUrl]: bilibiliUrl
-      });
-
-      if (hasAvatarFile) {
-        await saveSettingImage('avatar', avatarFile);
-      }
-
-      if (hasBackgroundFile) {
-        await saveSettingImage('background', bgFile);
-      }
-    } catch (error) {
-      return fail(500, { kind: 'profile-error' as const, adminError: getErrorMessage(error) });
-    }
-
-    return { kind: 'success' as const, adminMessage: '页面配置已更新。' };
   }
 };

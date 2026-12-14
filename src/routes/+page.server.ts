@@ -1,115 +1,89 @@
-import { createHash } from 'node:crypto';
-
 import { fail } from '@sveltejs/kit';
-
-import { inferSongLanguage } from '$lib/language';
-import { getPublicCatalog } from '$lib/server/catalog';
-import { getErrorMessage, getValidationMessage } from '$lib/server/errors';
-import { requestFormValuesSchema } from '$lib/server/form-schemas';
-import { fetchNeteaseSong } from '$lib/server/netease';
-import { consumeRequestRateLimit } from '$lib/server/rate-limit';
-import { createSongRequest } from '$lib/server/requests';
-import { requestSchema, songPreviewSchema } from '$lib/validators';
-
+import {
+  collectTags,
+  consumeRateLimit,
+  createSongRequest,
+  DatabaseUnavailableError,
+  listPublicSongs
+} from '$lib/server/db';
+import { isSongLanguage } from '$lib/utils';
 import type { Actions, PageServerLoad } from './$types';
 
-const requestWindowMs = 10 * 60 * 1000;
-const maxRequestsPerWindow = 5;
-const rateLimitMessage = '提交过于频繁，请稍后再试。';
+const RATE_LIMIT_MAX = 6;
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
-const createRateLimitKey = (clientId: string) => createHash('sha256').update(clientId).digest('hex');
+export const load: PageServerLoad = async ({ parent, platform }) => {
+  const { settings, dbError } = await parent();
+  if (dbError) {
+    return {
+      catalog: { songs: [], tags: [], settings }
+    };
+  }
 
-const consumePublicActionRateLimit = (clientAddress: string) =>
-  consumeRequestRateLimit({
-    clientKey: createRateLimitKey(clientAddress),
-    maxRequests: maxRequestsPerWindow,
-    windowMs: requestWindowMs
-  });
-
-export const load: PageServerLoad = async () => ({
-  catalog: await getPublicCatalog()
-});
+  const songs = await listPublicSongs(platform);
+  return {
+    catalog: {
+      songs,
+      tags: collectTags(songs),
+      settings
+    }
+  };
+};
 
 export const actions: Actions = {
-  parseRequestSong: async ({ request, getClientAddress }) => {
-    const formData = await request.formData();
-    const rawValues = requestFormValuesSchema.parse(formData);
-    const parsed = songPreviewSchema.safeParse(rawValues);
+  submitRequest: async ({ request, getClientAddress, platform }) => {
+    const fd = await request.formData();
+    const songTitle = String(fd.get('songTitle') ?? '').trim();
+    const artist = String(fd.get('artist') ?? '').trim();
+    const languageRaw = String(fd.get('language') ?? '中文').trim();
+    const message = String(fd.get('message') ?? '').trim();
+    const requesterName = String(fd.get('requesterName') ?? '').trim();
 
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'error' as const,
-        error: getValidationMessage(parsed.error),
-        values: rawValues
-      });
+    const values = { songTitle, artist, language: languageRaw, message, requesterName };
+
+    if (!songTitle) {
+      return fail(400, { kind: 'error' as const, error: '请填写想听的歌名。', values });
+    }
+    if (songTitle.length > 120) {
+      return fail(400, { kind: 'error' as const, error: '歌名请控制在 120 字以内。', values });
+    }
+    if (artist.length > 120) {
+      return fail(400, { kind: 'error' as const, error: '原唱名称请控制在 120 字以内。', values });
+    }
+    if (message.length > 400) {
+      return fail(400, { kind: 'error' as const, error: '留言请控制在 400 字以内。', values });
+    }
+    if (requesterName.length > 40) {
+      return fail(400, { kind: 'error' as const, error: '昵称请控制在 40 字以内。', values });
     }
 
-    if (!(await consumePublicActionRateLimit(getClientAddress()))) {
-      return fail(429, {
-        kind: 'error' as const,
-        error: rateLimitMessage,
-        values: rawValues
-      });
-    }
+    const language = isSongLanguage(languageRaw) ? languageRaw : '其他';
+
+    const clientIp =
+      request.headers.get('cf-connecting-ip') ||
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      getClientAddress();
 
     try {
-      const song = await fetchNeteaseSong(parsed.data.songInput);
+      const allowed = await consumeRateLimit(`wish:${clientIp}`, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, platform);
+      if (!allowed) {
+        return fail(429, { kind: 'error' as const, error: '提交过于频繁，请稍后再试。', values });
+      }
 
-      return {
-        kind: 'parsed' as const,
-        message: '已解析单曲，可补充留言后提交。',
-        values: {
-          ...rawValues,
-          songInput: parsed.data.songInput,
-          songTitle: song.title,
-          artist: song.artist,
-          language: inferSongLanguage(song.title, song.artist)
-        }
-      };
-    } catch (error) {
-      return fail(500, {
+      await createSongRequest({ songTitle, artist, language, message, requesterName }, platform);
+    } catch (err) {
+      const errorMsg =
+        err instanceof DatabaseUnavailableError ? err.message : '提交失败，请稍后重试。';
+      return fail(err instanceof DatabaseUnavailableError ? 503 : 500, {
         kind: 'error' as const,
-        error: getErrorMessage(error),
-        values: rawValues
-      });
-    }
-  },
-
-  submitRequest: async ({ request, getClientAddress }) => {
-    const formData = await request.formData();
-    const rawValues = requestFormValuesSchema.parse(formData);
-
-    const parsed = requestSchema.safeParse(rawValues);
-
-    if (!parsed.success) {
-      return fail(400, {
-        kind: 'error' as const,
-        error: getValidationMessage(parsed.error),
-        values: rawValues
-      });
-    }
-
-    if (!(await consumePublicActionRateLimit(getClientAddress()))) {
-      return fail(429, {
-        kind: 'error' as const,
-        error: rateLimitMessage,
-        values: rawValues
-      });
-    }
-
-    try {
-      await createSongRequest(parsed.data);
-    } catch (error) {
-      return fail(500, {
-        kind: 'error' as const,
-        error: getErrorMessage(error),
-        values: rawValues
+        error: errorMsg,
+        values
       });
     }
 
     return {
       kind: 'submitted' as const,
-      message: '愿望已提交，主播稍后会在后台处理。'
+      songTitle
     };
   }
 };

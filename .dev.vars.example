@@ -1,0 +1,5 @@
+# 后台管理员登录密码（必填，建议设置为强密码）
+ADMIN_PASSWORD=changeme123
+
+# 可选：自定义 Cookie 签名密钥（留空时自动由 ADMIN_PASSWORD 派生）
+# SESSION_SECRET=

@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fermata-room-dev",
+  "compatibility_date": "2025-05-01",
+  "pages_build_output_dir": ".svelte-kit/cloudflare",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fermata-room-db",
+      "database_id": "local-dev-fermata-room-db",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

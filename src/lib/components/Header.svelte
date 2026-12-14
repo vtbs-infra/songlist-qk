@@ -1,89 +1,65 @@
 <script lang="ts">
-  import { browser } from '$app/environment';
   import { page } from '$app/state';
+  import FermataMark from '$lib/components/identity/FermataMark.svelte';
   import Icon from '$lib/components/ui/Icon.svelte';
-  import { applyTheme, persistTheme } from '$lib/theme';
+  import { theme } from '$lib/theme.svelte';
 
-  let { isAdmin }: { isAdmin: boolean } = $props();
+  let {
+    isAdmin,
+    siteName
+  }: {
+    isAdmin: boolean;
+    siteName: string;
+  } = $props();
 
-  let isDark = $state(browser && document.documentElement.classList.contains('dark'));
-
-  const toggleTheme = () => {
-    isDark = !isDark;
-    applyTheme(isDark);
-    persistTheme(isDark);
-  };
-
-  const isHome = $derived(page.url.pathname === '/');
   const isAdminPage = $derived(page.url.pathname.startsWith('/admin'));
 </script>
 
-<header
-  class="site-header sticky top-0 z-20 border-b border-[var(--color-border-soft)] bg-[var(--color-surface-overlay)] backdrop-blur-xl"
->
-  <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-6">
-    <a href="/" class="flex min-w-0 items-center gap-3">
-      <span
-        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-accent)] text-sm font-semibold text-white shadow-sm"
+<header class="border-b border-[var(--border-hairline)]">
+  <div class="container-pub flex h-12 items-center justify-between gap-4 md:h-[52px]">
+    <div class="flex min-w-0 items-center gap-2.5">
+      <a
+        href="/"
+        class="inline-flex min-w-0 items-center gap-2.5 text-[var(--text-primary)] transition-opacity hover:opacity-80"
       >
-        歌
-      </span>
-      <span class="flex min-w-0 flex-col leading-tight">
-        <span class="text-sm font-semibold text-[var(--color-text)]">QingKong Songlist</span>
-        <span class="text-[11px] text-[var(--color-text-muted)]">单主播歌单与愿望单管理</span>
-      </span>
-    </a>
+        <FermataMark variant="nav" />
+        <span class="truncate text-sm font-medium tracking-wide">{siteName}</span>
+      </a>
 
-    <nav class="flex items-center gap-1 text-sm">
+      {#if isAdminPage}
+        <span class="text-xs text-[var(--text-muted)]" aria-hidden="true">/</span>
+        <span class="text-xs text-[var(--text-secondary)]">管理</span>
+      {/if}
+    </div>
+
+    <nav class="flex items-center gap-2" aria-label="顶部导航">
+      {#if isAdminPage}
+        <a
+          href="/"
+          class="inline-flex items-center gap-1 px-2 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+        >
+          <span>公开歌单</span>
+          <Icon name="arrow-up-right" size={13} />
+        </a>
+      {:else if isAdmin}
+        <a
+          href="/admin"
+          class="inline-flex items-center px-2 py-1 text-xs text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+        >
+          管理
+        </a>
+      {/if}
+
       <button
         type="button"
-        class="button button-ghost button-icon theme-toggle"
-        aria-pressed={isDark}
-        aria-label={isDark ? '切换到亮色模式' : '切换到暗色模式'}
-        onclick={toggleTheme}
+        class="btn btn-ghost btn-icon"
+        onclick={() => theme.toggle()}
+        aria-pressed={theme.isDark}
+        aria-label={theme.isDark ? '切换到浅色外观' : '切换到深色外观'}
+        title={theme.isDark ? '切换到浅色外观' : '切换到深色外观'}
       >
-        {#if isDark}
-          <Icon name="sun" class="theme-toggle-icon" />
-        {:else}
-          <Icon name="moon" class="theme-toggle-icon" />
-        {/if}
+        <Icon name={theme.isDark ? 'sun' : 'moon'} size={15} />
       </button>
-
-      {#if !isHome}
-        <a href="/" class="button button-primary button-small">公开歌单</a>
-      {/if}
-
-      {#if !isAdminPage}
-        {#if isAdmin}
-          <a href="/admin" class="button button-primary button-small">后台管理</a>
-        {:else}
-          <a href="/admin/login" class="button button-primary button-small">后台管理</a>
-        {/if}
-      {/if}
     </nav>
   </div>
 </header>
-
-<style>
-  :global(.theme-toggle-icon) {
-    transition:
-      transform 300ms ease,
-      opacity 200ms ease;
-  }
-
-  .theme-toggle:hover :global(.theme-toggle-icon) {
-    transform: rotate(15deg);
-  }
-
-  .theme-toggle[aria-pressed='true'] :global(.theme-toggle-icon) {
-    color: var(--color-accent);
-  }
-
-  @supports (-webkit-touch-callout: none) {
-    .site-header {
-      background-color: var(--color-surface);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-</style>

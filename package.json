@@ -1,46 +1,33 @@
 {
-  "name": "songlist-qk",
+  "name": "fermata-room",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "license": "Parity-7.0.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vtbs-infra/songlist-qk.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "preview": "vite preview",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "db:types": "node scripts/generate-supabase-types.mjs",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "prepare": "husky"
+    "preview": "wrangler pages dev .svelte-kit/cloudflare --d1 DB=local-dev-fermata-room-db --compatibility-date=2025-05-01",
+    "deploy": "vite build && wrangler pages deploy .svelte-kit/cloudflare",
+    "db:migrate:local": "wrangler d1 migrations apply fermata-room-db --local --config wrangler.dev.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply fermata-room-db --remote",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
-    "@sveltejs/adapter-auto": "^7.0.1",
-    "@sveltejs/kit": "^2.57.1",
-    "@sveltejs/vite-plugin-svelte": "^7.0.0",
-    "@tailwindcss/vite": "^4.2.2",
-    "@types/node": "^25.6.0",
-    "husky": "^9.1.7",
-    "lint-staged": "^16.4.0",
-    "prettier": "^3.8.3",
-    "prettier-plugin-svelte": "^3.5.1",
-    "prettier-plugin-tailwindcss": "^0.7.2",
-    "supabase": "^2.95.3",
-    "svelte": "^5.55.4",
-    "svelte-check": "^4.4.6",
-    "tailwindcss": "^4.2.2",
-    "typescript": "^6.0.3",
-    "vite": "^8.0.9"
-  },
-  "dependencies": {
-    "@neteasecloudmusicapienhanced/api": "^4.32.0",
-    "@supabase/supabase-js": "^2.104.0",
-    "bits-ui": "^2.18.0",
-    "svelte-sonner": "^1.1.0",
-    "zod": "^4.3.6",
-    "zod-form-data": "^3.0.1"
-  },
-  "lint-staged": {
-    "*.{js,ts,svelte,css,html,json,md}": "prettier --write"
+    "@cloudflare/workers-types": "^4.20250601.0",
+    "@sveltejs/adapter-cloudflare": "^7.2.0",
+    "@sveltejs/kit": "^2.50.0",
+    "@sveltejs/vite-plugin-svelte": "^6.2.4",
+    "@tailwindcss/vite": "^4.1.18",
+    "svelte": "^5.45.0",
+    "svelte-check": "^4.3.0",
+    "tailwindcss": "^4.1.18",
+    "typescript": "^5.8.3",
+    "vite": "^7.3.1",
+    "wrangler": "^4.20.0"
   }
 }

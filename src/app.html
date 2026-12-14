@@ -3,21 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f7f8f8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#f8f5ef" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@500;600&family=Source+Sans+3:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
     <script>
       (() => {
-        const themeColorMeta = document.querySelector('meta[name="theme-color"]');
-        const applyTheme = (isDark) => {
-          document.documentElement.classList.toggle('dark', isDark);
-          themeColorMeta?.setAttribute('content', isDark ? '#090b10' : '#f7f8f8');
+        const meta = document.querySelector('meta[name="theme-color"]');
+        const apply = (dark) => {
+          document.documentElement.classList.toggle('dark', dark);
+          if (meta) meta.setAttribute('content', dark ? '#191816' : '#f8f5ef');
         };
-
         try {
-          const theme = localStorage.getItem('theme');
+          const saved = localStorage.getItem('fermata-theme');
           const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          applyTheme(theme === 'dark' || (!theme && prefersDark));
+          apply(saved === 'dark' || (!saved && prefersDark));
         } catch {
-          // Keep the server-rendered light theme if browser storage is unavailable.
+          // keep light paper fallback
         }
       })();
     </script>
