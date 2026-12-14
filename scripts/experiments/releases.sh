@@ -12,7 +12,7 @@ cd "$dir"
 git init -q -b main
 git config user.name 'Songlist rehearsal'
 git config user.email 'local@example.invalid'
-sed -i "s@vtbs-infra/songlist-qk@$upstream@g" .github/workflows/sync.yml src/lib/domain/releases.ts scripts/test-sync.sh
+sed -i "s@vtbs-infra/songlist-qk@$upstream@g" .github/workflows/sync.yml ops/update.yml src/lib/domain/releases.ts scripts/test-sync.sh
 set_version() {
   node --input-type=module - "$1" <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';

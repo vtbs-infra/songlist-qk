@@ -1,4 +1,5 @@
 const stable = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+export const upstream = 'vtbs-infra/songlist-qk';
 
 export function compareTags(a: string, b: string) {
   const left = stable.exec(a);
@@ -16,7 +17,7 @@ export async function latestTag(request: typeof fetch) {
   let latest = '';
   for (let page = 1; page <= 10; page++) {
     const response = await request(
-      'https://api.github.com/repos/vtbs-infra/songlist-qk/tags?per_page=100&page=' + page,
+      'https://api.github.com/repos/' + upstream + '/tags?per_page=100&page=' + page,
       {
         credentials: 'omit',
         referrerPolicy: 'no-referrer',

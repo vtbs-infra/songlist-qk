@@ -1,7 +1,7 @@
 import { Miniflare } from 'miniflare';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { deriveCredential } from '../src/lib/domain/password.ts';
 
@@ -124,7 +124,23 @@ await run(async ({ get, post, tables, db, versions }) => {
     const res = await get(path, cookie);
     const html = await res.text();
     assert.ok(![user, password, credential, cookie].some((secret) => html.includes(secret)));
-    if (path === dashboard) assert.match(html, /站点管理/);
+    if (path === dashboard) {
+      assert.match(html, /站点管理/);
+      const installed = ['update.yml', 'sync.yml'].some((name) => {
+        const file = '.github/workflows/' + name;
+        return (
+          existsSync(file) && readFileSync(file, 'utf8').includes('/.github/workflows/sync.yml@main')
+        );
+      });
+      if (installed) {
+        assert.match(html, /构建时已检测到/);
+        assert.doesNotMatch(html, /创建更新文件|复制文件内容/);
+      } else {
+        assert.match(html, /开启自动更新/);
+        assert.match(html, /复制文件内容/);
+        assert.match(html, /\.github\/workflows\/sync\.yml@main/);
+      }
+    }
     if (path === '/api/site' || path === dashboard) assert.ok(html.includes('晨间歌单' + winner));
     if (path === sessionPath) {
       assert.match(res.headers.get('cache-control'), /no-store/);

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { latestTag, compareTags } from '#lib/domain/releases';
   import Confirm from '../../../lib/components/Confirm.svelte';
+  import AutoUpdate from '../../../lib/components/AutoUpdate.svelte';
   import type { PageProps } from './$types';
   let { data }: PageProps = $props();
   let latest = $state('检查中…');
@@ -38,11 +39,13 @@
     <p class="text-muted text-sm">上游最新版本 {latest}</p>
     {#if outdated}
       <p class="text-accent mt-3">
-        有新版本可用。请在你的仓库 Actions 里检查更新任务，必要时重新启用或手动运行 Sync songlist
-        releases，再检查 Cloudflare 的部署记录。
+        有新版本可用。{data.updateFile
+          ? '请检查 GitHub Actions 的「自动更新歌单」任务和 Cloudflare 部署记录。'
+          : '可以在下方开启自动更新。'}
       </p>
     {/if}
   </section>
+  <AutoUpdate file={data.updateFile} development={data.version.includes('-')} />
   <section class="card mt-6 flex flex-wrap items-center justify-between gap-5">
     <div>
       <h2>登录设备</h2>

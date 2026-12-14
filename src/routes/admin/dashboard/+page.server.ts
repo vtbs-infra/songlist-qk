@@ -7,7 +7,12 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {
   const schema = await database().prepare('SELECT count(*) AS n FROM app_migrations').first<number>('n');
-  return { version, schema, pending: schema !== journal.entries.length };
+  return {
+    version,
+    schema,
+    pending: schema !== journal.entries.length,
+    updateFile: import.meta.env.SONGLIST_UPDATE_FILE as string
+  };
 };
 
 export const actions: Actions = {

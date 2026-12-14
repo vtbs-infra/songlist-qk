@@ -1,10 +1,6 @@
 name: Sync songlist releases
 on:
-  workflow_dispatch:
-  schedule:
-    - cron: '23 3 * * *'
-  push:
-    branches: [main]
+  workflow_call:
 permissions:
   contents: write
 concurrency:
@@ -19,6 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+          persist-credentials: true
       - name: Apply verified release delta
         shell: bash
         env:
@@ -27,6 +24,7 @@ jobs:
           set -euo pipefail
           stop() { echo "::error::$1"; exit 1; }
           stable='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          # The event and checkout belong to the caller. Only release tags come from upstream.
           git check-ref-format --branch "$DESTINATION" >/dev/null
           file=.songlist-upstream
           manifest() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))[process.argv[2]]' "$1" "$2"; }
@@ -42,9 +40,7 @@ jobs:
           latest=$(git for-each-ref --format='%(refname:strip=2)' refs/songlist | grep -E "$stable" | LC_ALL=C sort -V | tail -1)
           tip=$(resolve_tag "$latest")
           git merge-base --is-ancestor "$base" "$tip" || stop 'Release histories diverged'
-          sync=.github/workflows/sync.yml
-          git diff --quiet "$base" HEAD -- "$sync" || stop 'Local synchronization workflow differs'
-          git diff --quiet "$base" "$tip" -- "$sync" || stop 'Synchronization workflow changed. Review manually.'
+          echo "Release check: $current -> $latest ($tip)"
           if [[ "$base" == "$tip" && -f "$file" ]]; then echo 'Already current'; exit 0; fi
           if ! git diff --binary --no-renames "$base" "$tip" -- . ':(exclude).github' ':(exclude).songlist-upstream' | git apply --allow-empty --3way --index; then
             stop 'Local changes conflict. No commit pushed.'

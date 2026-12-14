@@ -1,0 +1,12 @@
+name: 自动更新歌单
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * *'
+  push:
+    paths: ['.github/workflows/update.yml', '.github/workflows/sync.yml']
+permissions:
+  contents: write
+jobs:
+  update:
+    uses: vtbs-infra/songlist-qk/.github/workflows/sync.yml@main
