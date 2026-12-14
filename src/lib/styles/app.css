@@ -52,6 +52,14 @@ body {
   font: 15px/1.6 var(--body);
   min-height: 100dvh;
 }
+.boot {
+  padding: 20vh 1rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+body:has(.shell) .boot {
+  display: none;
+}
 .shell {
   min-height: 100dvh;
   display: flex;

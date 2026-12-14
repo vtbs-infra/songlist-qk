@@ -1,18 +1,23 @@
 // Manual, read-only sampling. Never follow redirects or send cookies.
-const [base, label, order = 'home'] = process.argv.slice(2);
+const [base, label, order = 'home', mode = 'ssr'] = process.argv.slice(2);
 const url = new URL(base);
 if (
+  !label ||
   !/^[a-z0-9_-]{1,40}$/i.test(label) ||
+  !['ssr', 'static'].includes(mode) ||
   !['home', 'admin'].includes(order) ||
   url.origin !== base ||
   (url.protocol !== 'https:' && url.hostname !== 'localhost')
 ) {
-  throw new Error('Expected an HTTPS origin, experiment label and home or admin');
+  throw new Error(
+    'Expected an HTTPS origin, experiment label, home or admin and optional ssr or static mode'
+  );
 }
 console.log(
   'time,step,status,cpu_ms,wall_ms,roundtrip_ms,bytes,colo,ray,experiment,instance,request_index,error'
 );
-const routes = order === 'admin' ? ['/admin', '/', '/'] : ['/', '/', '/admin'];
+const home = mode === 'static' ? ['/', '/api/site'] : ['/'];
+const routes = order === 'admin' ? ['/admin', ...home, ...home] : [...home, ...home, '/admin'];
 for (const path of routes) {
   const time = new Date().toISOString();
   const start = performance.now();
@@ -47,6 +52,11 @@ for (const path of routes) {
     error
   ];
   console.log(row.map((v) => String(v ?? '').replace(/[^0-9a-zA-Z_ .:/-]/g, '')).join(','));
-  if (res.ok && actual !== label) throw Error('Experiment marker missing or wrong');
+  const asset = mode === 'static' && path === '/';
+  if (res.ok && (asset ? actual !== null : actual !== label))
+    throw Error('Unexpected experiment marker');
+  if (res.ok && asset && !new TextDecoder().decode(data).includes('songlist-style')) {
+    throw Error('Unexpected homepage');
+  }
   if (!res.ok) process.exitCode = 1;
 }

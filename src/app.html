@@ -11,12 +11,15 @@
         const root = document.documentElement;
         const scheme = matchMedia('(prefers-color-scheme: dark)');
         function apply() {
-          const current = document.querySelector('meta[name="site-style"]')?.content || '';
-          const [theme, mode, corners, font] = current.split(' ');
+          let current = document.querySelector('meta[name="site-style"]')?.content;
           let override;
           try {
             override = localStorage.getItem('songlist-mode');
+            const previous = localStorage.getItem('songlist-style');
+            if (!current) current = previous;
+            else if (previous !== current) localStorage.setItem('songlist-style', current);
           } catch {}
+          const [theme, mode, corners, font] = (current || '').split(' ');
           const choice = override === 'light' || override === 'dark' ? override : mode;
           root.dataset.theme = theme || 'vermilion';
           root.dataset.corners = corners || 'balanced';
@@ -36,5 +39,9 @@
   </head>
   <body>
     <div style="display: contents">%sveltekit.body%</div>
+    <div class="boot" role="status">
+      正在加载歌单…
+      <noscript>请启用 JavaScript 后查看歌单。</noscript>
+    </div>
   </body>
 </html>

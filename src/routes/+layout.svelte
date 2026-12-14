@@ -5,13 +5,12 @@
   import { resolve } from '$app/paths';
   import type { LayoutProps } from './$types';
 
-  let { data, children }: LayoutProps = $props();
+  let { children }: LayoutProps = $props();
+  const site = $derived(page.data.site);
   const admin = $derived(page.url.pathname.startsWith('/admin'));
-  const name = $derived(data.site?.name || 'songlist-qk');
+  const name = $derived(site?.name || 'songlist-qk');
   const style = $derived(
-    data.site
-      ? [data.site.theme, data.site.mode, data.site.corners, data.site.font].join(' ')
-      : 'vermilion system balanced serif'
+    site ? [site.theme, site.mode, site.corners, site.font].join(' ') : 'vermilion system balanced serif'
   );
 
   $effect(() => {

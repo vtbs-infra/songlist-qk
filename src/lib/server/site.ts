@@ -1,7 +1,7 @@
 import { database, missingTable } from './db/client';
 import type { settings } from './db/schema';
 
-type Site = Pick<
+export type Site = Pick<
   typeof settings.$inferSelect,
   'name' | 'font' | 'theme' | 'mode' | 'corners' | 'title' | 'description' | 'announcement'
 >;

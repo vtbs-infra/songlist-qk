@@ -83,7 +83,14 @@ const sessionPath = '/api/admin/session';
 const dashboard = '/admin/dashboard';
 
 await run(async ({ get, post, tables, db, versions }) => {
-  assert.match(await (await get('/')).text(), /歌单尚未开放/);
+  const home = readFileSync(join(root, 'assets/index.html'), 'utf8');
+  assert.match(home, /正在加载歌单/);
+  assert.match(home, /songlist-style/);
+  assert.doesNotMatch(home, /初始化歌单|歌单尚未开放/);
+  const site = await get('/api/site');
+  assert.equal(site.status, 200);
+  assert.match(site.headers.get('cache-control'), /no-store/);
+  assert.equal(await site.json(), null);
   const setupPage = await get('/admin');
   assert.match(setupPage.headers.get('cache-control'), /no-store/);
   assert.equal(setupPage.headers.has('x-instance'), false);
@@ -113,12 +120,12 @@ await run(async ({ get, post, tables, db, versions }) => {
   const user = await db.prepare('SELECT verifier FROM admin').first('verifier');
   assert.ok(user !== credential && user !== password);
   assert.ok(!(await db.prepare('SELECT id FROM sessions').first('id')).includes(cookie.split('=')[1]));
-  for (const path of ['/', '/admin', dashboard, sessionPath]) {
+  for (const path of ['/api/site', '/admin', dashboard, sessionPath]) {
     const res = await get(path, cookie);
     const html = await res.text();
     assert.ok(![user, password, credential, cookie].some((secret) => html.includes(secret)));
     if (path === dashboard) assert.match(html, /站点管理/);
-    if (path === '/') assert.ok(html.includes('晨间歌单' + winner));
+    if (path === '/api/site' || path === dashboard) assert.ok(html.includes('晨间歌单' + winner));
     if (path === sessionPath) {
       assert.match(res.headers.get('cache-control'), /no-store/);
       assert.ok(JSON.parse(html).expiresAt > Date.now() / 1000);
@@ -218,7 +225,21 @@ await run(async ({ db, post, get, versions }) => {
     db.prepare("INSERT INTO snapshots(key,body) VALUES('catalog','[77]')"),
     db.prepare("UPDATE site_settings SET theme='plum',mode='dark'")
   ]);
-  const html = await (await get('/')).text();
+  const site = await (await get('/api/site')).json();
+  assert.deepEqual(Object.keys(site).sort(), [
+    'announcement',
+    'corners',
+    'description',
+    'font',
+    'mode',
+    'name',
+    'theme',
+    'title'
+  ]);
+  assert.equal(site.name, '晨间歌单');
+  assert.equal(site.theme, 'plum');
+  assert.equal(site.mode, 'dark');
+  const html = await (await get('/admin')).text();
   assert.match(html, /plum dark balanced serif/);
   assert.match(html, /晨间歌单/);
   assert.deepEqual(await (await get('/api/catalog')).json(), [77]);

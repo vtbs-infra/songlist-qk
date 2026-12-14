@@ -3,6 +3,7 @@ import type { Handle as ProbeHandle } from '@sveltejs/kit/hooks';
 let instance: string | undefined;
 let requests = 0;
 export const handle: ProbeHandle = async (input) => {
+  if (input.event.request.method !== 'GET') return new Response(null, { status: 405 });
   instance ??= crypto.randomUUID();
   const index = ++requests;
   const result = await application(input);
