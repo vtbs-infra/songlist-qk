@@ -1,29 +1,46 @@
 # M1 冷启动实验
 
-2026-12-15 · 两个实验版本已在本机独立安装、构建并通过 Miniflare 响应头检查。尚无真实边缘 CPU 数据。[CSV 模板](m1-cold-start.csv) 仅含列名。实验与[默认首装及升级](m1-deploy.md)分开使用隔离资源。
+2026-12-15，新加坡时间 03:35–03:44。两个隔离的 Worker、独立空 D1，LAX 节点。共 13 次发布，[51 条原始测量记录](m1-cold-start.csv)，50 次 HTTP 200、1 次 404、没有 1102。**已完成发布后采样，闲置数小时后的自然冷启动待测。**
 
-## 生成实验版
+## 结果
 
-在 M1 仓库根目录执行。命令返回两个临时源码目录，不改当前检出。M0 取重写方案定稿时的代码。M1 在现有鉴权入口外包一层观测逻辑，不会关闭权限检查。
+首页在服务端渲染时，两次 M1 冷启动分别用了 13 和 18 ms CPU。现在首页框架在构建时生成，站名和样式等公开设置由浏览器请求 `/api/site`。最终版的 10 次首页访问均由静态资源直接返回。冷启动的站点信息接口 4 次中有 1 次超过 10 ms，管理页 5 次全部超过 10 ms。两个路径仍有超限风险，尚未达到发布门槛。
+
+下表中的冷表示该实例首次进入钩子，热表示序号大于 1。超预算按 CPU 严格大于 10 ms 计。所有分组的 1102 次数均为 0。
+
+| 实验 | 路径 | 冷请求 CPU（ms） | 冷超预算 / 总数 | 热请求 CPU（ms） | 热超预算 / 总数 |
+|---|---|---|---|---|---|
+| M0 | / | 9、11、9 | 1/3 | 4、2、2、3 | 0/4 |
+| M0 | /admin | 16 | 1/1 | 10、10、10 | 0/3 |
+| M1 SSR | / | 13、18 | 2/2 | 4、5、7、5 | 0/4 |
+| M1 SSR | /admin | 31 | 1/1 | 6、5 | 0/2 |
+| 静态试验版 | /api/site | 7 | 0/1 | 2 | 0/1 |
+| 静态试验版 | /admin | 27 | 1/1 | — | — |
+| 静态最终版 | /api/site | 13、5、5、5 | 1/4 | 2、1、5、1、1、1 | 0/6 |
+| 静态最终版 | /admin | 44、25、23、17、16 | 5/5 | — | — |
+
+- m0-r1 至 r4 使用 `3f21a53`。第一次发布后的第一个请求返回 404，没有实验头或对应调用日志，原因未确认。保留原始记录，并补测一轮。m1-r1 至 r3 使用 `bbbb6f8`。两组均在 r3 先访问管理页。
+- m1-r4 是静态方案的初次对照。m1-r5 至 r9 使用 `367de4f` 的页面代码，其中 r7 先访问管理页。试验版 2 次和最终版 10 次静态首页均无实例标记、无匹配的 Worker 调用。CPU、墙钟列留空。首页先访问时，后续管理页可能落在另一个冷实例，因此要看实例 ID 和请求序号。
+- 对照在每次发布后使用命令行顺序请求。根据 Worker 名、Ray ID、HTTP 状态和时间对齐 Invocations，38 次有标记的请求全部匹配。CSV 使用 UTC，保留组号和临时实例标记，移除 Ray ID。网络往返耗时不代表浏览器加载完成时间。
+- 静态首页需要 JavaScript。首访先按系统偏好和默认配色显示加载提示，站点设置到达后应用主题。回访优先恢复上次样式与用户的明暗选择。首访视觉变化、慢网、真实站点数据和实际手机可交互耗时仍需验证。
+- 实验钩子拒绝非 GET，未配置 Secret，未做初始化、登录或迁移。两库首装与末次发布的绑定分别一致。后续优先测有数据的站点首读、管理页静态化及登录和迁移的 CPU。小样本不能推断长期出错率。
+
+## 复测
+
+在仓库根目录导出临时目录。脚本只改导出的副本，Worker 名固定为 `songlist-qk-cold-m0` 和 `songlist-qk-cold-m1`。发布前核对目标名和账号，切勿覆盖正式站点。实验包带观测头，正式包检查会拒绝它。
 
 ```sh
-M0_DIR=$(bash scripts/experiments/export.sh 3f21a53 m0)
-M1_DIR=$(bash scripts/experiments/export.sh HEAD m1)
-printf '%s\n' "$M0_DIR" "$M1_DIR"
+M0_DIR=$(bash scripts/experiments/export.sh 3f21a53 m0-r1)
+SSR_DIR=$(bash scripts/experiments/export.sh bbbb6f8 m1-r1)
+M1_DIR=$(bash scripts/experiments/export.sh 367de4f m1-r5)
 ```
 
-只将生成的源码用于独立实验仓库。M0 版本仅访问页面，不配置密码、不运行旧压测。M1 首次初始化有抢注风险，测试期间不要使用真实数据。实验版本包含实例标记，正式包检查会有意拒绝该标记，实验部署用默认 cf 命令。实验后恢复正常构建。
-
-## 采样
-
-1. 每个版本发布三次，发布成功后避免预先访问。前两次用 home 顺序，第三次用 admin。一次发布只执行一条采样命令。将下例域名替换成实际 HTTPS 源，末尾不加斜杠。测 M0 时把 m1 改成 m0。
-2. 每个版本另做两次间隔数小时的闲置后采样，期间不发布。使用 home 顺序。HTTP 错误也保留。
-3. 在 Workers Observability → Invocations 中按时间、路由及 Ray ID 对齐，填写 CPU、墙钟时间。实例 ID 只指示该模块的生命周期，序号 1 表示首个经过钩子的请求。发布顺序与实例首请求分开记录，保留所有样本。
-4. 分别汇总首页先访问、管理页先访问和自然冷启动。报告每组总数、超过 10 ms 的数量及 1102 错误数。样本过少时注明。若首页持续超限，先复测并评估静态化和首屏主题；仅管理页偶发超限按既定取舍记录并跟踪。
+在相应目录安装锁定依赖、执行 `npx cf build` 和 `npx cf deploy --prebuilt`。每次发布换一个实验标签，发布后避免提前打开站点。每组先测两次首页先访问，再测一次管理页先访问。根据实际 HTTPS 地址、标签、模式选择一条采样命令。
 
 ```sh
-node scripts/experiments/sample.mjs https://example.workers.dev m1 home
-node scripts/experiments/sample.mjs https://example.workers.dev m1 admin
+node scripts/experiments/sample.mjs https://example.workers.dev m0-r1 home ssr
+node scripts/experiments/sample.mjs https://example.workers.dev m1-r1 admin ssr
+node scripts/experiments/sample.mjs https://example.workers.dev m1-r5 home static
 ```
 
-脚本不带 Cookie、不提交数据、不跟随重定向。时间为 UTC，观测面板若使用新加坡时间请加 8 小时。结果中请勿放入登录凭据、Cookie、账户 ID 或 D1 ID。
+静态模式按首页、站点信息、首页、站点信息、管理页顺序访问。admin 顺序将管理页移至最前。采样不带 Cookie、不跟随重定向。每个实验 Worker 另需两组闲置数小时的首页先访问采样，期间不能重新发布。当前已部署的标签为 m0-r4 和 m1-r9。同步及一键部署使用[独立的首装演练](m1-deploy.md)。

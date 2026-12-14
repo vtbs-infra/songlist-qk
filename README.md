@@ -2,7 +2,7 @@
 
 给直播间使用的自托管歌单。重写版基于 SvelteKit、Cloudflare Workers 和 D1，采用 Parity 7.0.0 许可。
 
-**当前进度为 M1 本地验证版。** 可以创建空站、设置管理员密码和站名、登录、撤销会话。曲库管理和观众点歌在 M2，个性化向导和导入在 M3。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
+**当前进度为 M1 测试版。** 可以创建空站、设置管理员密码和站名、登录、撤销会话。曲库管理和观众点歌在 M2，个性化向导和导入在 M3。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
 
 [重写计划](docs/rewrite-plan.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [冷启动实验](docs/benchmarks/m1-cold-start.md)
 
@@ -18,6 +18,8 @@ npm run dev
 用终端提示的 localhost 地址访问 `/admin`。输入站名和至少 12 个字符的独立密码，成功后进入站点管理。当前版本不需要 `.dev.vars` 或 `ADMIN_PASSWORD`。开发库保存在本机，与线上数据隔离。
 
 **首次成功提交的人会成为唯一管理员。** 请在部署成功后立即初始化，再对外分享链接。重置密码也会重新打开初始化入口。不要在同一个 D1 上并行运行 M0 和 M1，M0 的 Secret 不会自动转成新管理员。
+
+首页由静态资源提供，浏览器通过 `/api/site` 读取公开设置，需要启用 JavaScript。管理页仍由服务端渲染。
 
 ## 验证
 
@@ -35,6 +37,6 @@ npm run verify
 
 ## 部署状态
 
-目标是部署按钮使用默认 `npx cf build` 和 `npx cf deploy --prebuilt`。新站不用填写资源 ID。M1 真实首装、自动部署、定时同步、CPU 和页面交互仍待人工验收。**尚未发布正式标签，请勿把开发分支用于生产环境。** [部署与同步说明](ops/README.md) 记录了版本基线、更新处理和 M0 兼容脚本的保留条件。
+目标是部署按钮使用默认 `npx cf build` 和 `npx cf deploy --prebuilt`。新站不用填写资源 ID。已验证 GitHub 私有副本的自动基线和 CLI 反复部署。部署按钮首装、自动升级、定时同步和页面交互仍待验收。**尚未发布正式标签，请勿把开发分支用于生产环境。** [部署与同步说明](ops/README.md) 记录了版本基线、更新处理和 M0 兼容脚本的保留条件。
 
 M0 的[性能基线](docs/benchmarks/2026-12-14.md)与[验收记录](docs/benchmarks/m0.md)保留供对照。M1 已从应用移除压测、写测试表和 Secret 登录的路由。
