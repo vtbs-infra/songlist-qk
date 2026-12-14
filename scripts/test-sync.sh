@@ -15,18 +15,27 @@ git init -q -b next upstream
 git init -q -b main copy
 git init -q --bare remote
 cd upstream
-echo '{"version":"1.0.0"}' > package.json
+cat > package.json <<'JSON'
+{
+  "name": "songlist-qk",
+  "private": true,
+  "version": "1.0.0"
+}
+JSON
 echo base > settings
 echo 'vendor' > .github/workflows/ci.yml
 git add .
 git commit -qm baseline
 git tag v1.0.0
-git archive HEAD | tar -xC ../copy
+git archive HEAD -- . ':(exclude).github' | tar -xC ../copy
 cd ../copy
 git config url."file://$work/upstream".insteadOf https://github.com/vtbs-infra/songlist-qk.git
 git remote add origin "$work/remote"
 echo local > settings
-echo local > .github/workflows/ci.yml
+# The deploy button renamed the package and omitted both workflows.
+sed -i 's/"songlist-qk"/"custom-site"/' package.json
+mkdir -p .github/workflows
+cp "../upstream/$workflow" "$workflow"
 git add .
 git commit -qm customize
 git push -q origin main
@@ -34,10 +43,16 @@ bash ../run
 grep -q v1.0.0 .songlist-upstream
 grep -q "$(git -C ../upstream rev-parse HEAD)" .songlist-upstream
 bash ../run | grep 'Already current'
+test ! -e .github/workflows/ci.yml
+echo local > .github/workflows/ci.yml
+git add .github/workflows/ci.yml
+git commit -qm 'Add a local CI workflow'
+git push -q origin main
 cd ../upstream
-echo '{"version":"1.1.0"}' > package.json
+sed -i 's/1\.0\.0/1.1.0/' package.json
 echo app > schema
 echo new-ci > .github/workflows/ci.yml
+echo upstream-only > .github/workflows/extra.yml
 git add .
 git commit -qm update
 git tag -a v1.1.0 -m stable
@@ -48,6 +63,8 @@ grep -q v1.1.0 .songlist-upstream
 grep -q "$(git -C ../upstream rev-parse HEAD)" .songlist-upstream
 test "$(cat settings)" = local
 test "$(cat .github/workflows/ci.yml)" = local
+test ! -e .github/workflows/extra.yml
+test "$(node -p "require('./package.json').name")" = custom-site
 test "$(cat schema)" = app
 before=$(git rev-parse HEAD)
 reject() {

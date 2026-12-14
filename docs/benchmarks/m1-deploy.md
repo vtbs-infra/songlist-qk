@@ -1,6 +1,14 @@
 # M1 部署与升级验收
 
-2026-12-15 · 本地校验和独立 GitHub 副本的首次同步已通过，部署按钮链路待验。无需在原仓库打测试标签或改动 main。
+2026-12-15 · 部署按钮首装站点可访问，自动同步未启动。无需在原仓库打测试标签或改动 main。
+
+## 部署按钮实测
+
+**本轮首装没有自动建立同步基线。** [公开副本的初始提交](https://github.com/QKIsaac/songlist-qk-m1-install/commit/ce12a7e3ab53dab543f77211a9512cade66cfc8b) 位于 main，独立于演练源。与[源 v1.0.0](https://github.com/zclkkk/songlist-qk-m1-source/tree/ad3637b5be07a2540a38bdfb101a2f5179ad3bdb) 逐文件对比，只有三处差异。副本没有 `.github/workflows/ci.yml` 和 `.github/workflows/sync.yml`，package.json 的 name 被改为副本名。工作流数量为 0，没有 Actions 运行记录，也没有 `.songlist-upstream`。等待定时任务无法补回缺失的工作流。仅记录这次部署结果，不能推断所有部署入口都相同。
+
+首装首页显示已初始化的空歌单，管理页显示登录表单，均为 200。匿名访问 `/api/admin/session` 返回 401，`/api/catalog` 返回空数组，v1.0.0 尚无 `/api/site`。现有 CLI 账号不可见首装 Worker 和 D1，尚未独立核实绑定、数据库版本或构建命令。
+
+用首装副本的浅克隆，仅在临时仓库恢复源标签的原始 sync.yml。通过本地 Git 传输运行同一工作流，先建立 v1.0.0 基线，再应用 v1.0.1。副本名保留，没有引入上游 CI。除包名、基线和 CI 外，文件与目标完全一致，干净安装后 verify 通过。这次手动补文件的路径不满足原定的首装自动同步目标。
 
 ## 本轮进度
 
