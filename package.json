@@ -13,7 +13,7 @@
     "dry-run": "cf deploy --prebuilt --dry-run",
     "cf:types": "cf workers types",
     "smoke": "node scripts/smoke.mjs",
-    "verify": "npm run check && npm test && npm run build && npm run smoke && npm run dry-run"
+    "verify": "node --test scripts/deploy.test.mjs && npm run check && npm test && npm run build && npm run smoke && npm run dry-run"
   },
   "devDependencies": {
     "@sveltejs/adapter-cloudflare": "10.0.0",
