@@ -10,7 +10,8 @@ type Entry = { idx: number; tag: string; checksum: string };
 type Step = Entry & { statements: string[] };
 
 async function readPlan(): Promise<Step[]> {
-  if (Object.keys(files).length !== journal.entries.length) throw new Error('Migration file count mismatch');
+  if (Object.keys(files).length !== journal.entries.length)
+    throw new Error('Migration file count mismatch');
   return Promise.all(
     journal.entries.map(async ({ idx, tag }, position) => {
       const source = files['/migrations/' + tag + '.sql']?.replaceAll('\r\n', '\n');

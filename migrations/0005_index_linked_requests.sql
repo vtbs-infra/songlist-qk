@@ -1,0 +1,1 @@
+CREATE INDEX `requests_song` ON `requests` (`song_id`);

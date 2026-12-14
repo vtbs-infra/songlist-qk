@@ -1,0 +1,5 @@
+.local-tools/
+.svelte-kit/
+.cloudflare/
+migrations/
+docs/

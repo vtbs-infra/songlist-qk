@@ -3,7 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#f6f0e4" />
     %sveltekit.head%
+    <script>
+      (() => {
+        const root = document.documentElement;
+        const scheme = matchMedia('(prefers-color-scheme: dark)');
+        function apply() {
+          const current = document.querySelector('meta[name="site-style"]')?.content || '';
+          const [theme, mode, corners, font] = current.split(' ');
+          let override;
+          try {
+            override = localStorage.getItem('songlist-mode');
+          } catch {}
+          const choice = override === 'light' || override === 'dark' ? override : mode;
+          root.dataset.theme = theme || 'vermilion';
+          root.dataset.corners = corners || 'balanced';
+          root.dataset.font = font || 'serif';
+          root.dataset.mode =
+            choice === 'dark' || (choice !== 'light' && scheme.matches) ? 'dark' : 'light';
+          const color = getComputedStyle(root).getPropertyValue('--bg-canvas').trim();
+          if (color) document.querySelector('meta[name="theme-color"]').content = color;
+        }
+        apply();
+        scheme.addEventListener('change', apply);
+        addEventListener('storage', apply);
+        addEventListener('songlist-style', apply);
+        addEventListener('DOMContentLoaded', apply, { once: true });
+      })();
+    </script>
   </head>
-  <body><div style="display:contents">%sveltekit.body%</div></body>
+  <body>
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
 </html>

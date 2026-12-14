@@ -17,12 +17,14 @@ export async function resolveBinding(config, env, request = fetch) {
   async function get(path) {
     const response = await request(root + path, {
       headers: { authorization: 'Bearer ' + env.CLOUDFLARE_API_TOKEN },
-      redirect: 'error', signal: AbortSignal.timeout(15000)
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000)
     });
     const body = await response.json();
-    if (path === '/deployments' && response.status === 404 &&
-        body.errors?.some(e => e.code === 10007)) return { deployments: [] };
-    if (!response.ok || !body.success) throw Error('Cannot read Worker deployment: HTTP ' + response.status);
+    if (path === '/deployments' && response.status === 404 && body.errors?.some((e) => e.code === 10007))
+      return { deployments: [] };
+    if (!response.ok || !body.success)
+      throw Error('Cannot read Worker deployment: HTTP ' + response.status);
     return body.result;
   }
   const { deployments } = await get('/deployments');
@@ -33,9 +35,10 @@ export async function resolveBinding(config, env, request = fetch) {
     throw Error('Expected a single fully deployed Worker version');
   }
   const version = await get('/versions/' + versions[0].version_id);
-  const db = version.resources.bindings.find(b => b.name === 'DB');
+  const db = version.resources.bindings.find((b) => b.name === 'DB');
   if (!db) {
-    if (version.resources.bindings.some(b => b.type === 'd1')) throw Error('Unexpected D1 binding name');
+    if (version.resources.bindings.some((b) => b.type === 'd1'))
+      throw Error('Unexpected D1 binding name');
     return; // New Worker, e.g. Hello World bootstrap.
   }
   const id = db.database_id ?? db.id;
@@ -56,7 +59,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       config.env.DB.id = id;
       writeFileSync(path, JSON.stringify(config));
     }
-    const run = spawnSync(resolve('node_modules/.bin/cf'), ['deploy', '--prebuilt'], { stdio: 'inherit' });
+    const run = spawnSync(resolve('node_modules/.bin/cf'), ['deploy', '--prebuilt'], {
+      stdio: 'inherit'
+    });
     if (run.error) throw run.error;
     process.exitCode = run.status ?? 1;
   } finally {

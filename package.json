@@ -1,5 +1,5 @@
 {
-  "name": "songlist-qk-phase0-cf",
+  "name": "songlist-qk",
   "private": true,
   "type": "module",
   "license": "Parity-7.0.0",
@@ -9,11 +9,14 @@
     "test": "vitest run",
     "build": "cf build",
     "db:generate": "drizzle-kit generate",
-    "preview": "vite build --mode local-preview && vite preview --mode local-preview",
+    "preview": "vite build && vite preview",
     "dry-run": "cf deploy --prebuilt --dry-run",
     "cf:types": "cf workers types",
     "smoke": "node scripts/smoke.mjs",
-    "verify": "node --test scripts/deploy.test.mjs && npm run check && npm test && npm run build && npm run smoke && npm run dry-run"
+    "verify": "npm run check && npm run lint && npm test && node --test scripts/deploy.test.mjs && bash scripts/test-sync.sh && npm run build && npm run smoke && npm run size && npm run dry-run",
+    "lint": "eslint src scripts && prettier --check src scripts/**/*.mjs scripts/*.mjs *.config.*",
+    "size": "node scripts/bundle.mjs",
+    "format": "prettier --write src scripts/**/*.mjs scripts/*.mjs *.config.*"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -32,6 +35,8 @@
     "eslint-plugin-svelte": "3.24.1",
     "globals": "17.15.0",
     "miniflare": "5.20261208.1",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
     "svelte": "5.61.0",
     "svelte-check": "4.8.0",
     "tailwindcss": "4.3.5",
@@ -46,5 +51,6 @@
   },
   "imports": {
     "#lib/*": "./src/lib/*.ts"
-  }
+  },
+  "version": "0.1.0-dev"
 }
