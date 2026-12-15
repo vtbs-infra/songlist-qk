@@ -1,3 +1,4 @@
+import { quotaMessage } from '#lib/server/db/quota';
 import { json } from '@sveltejs/kit';
 import { publicSite } from '#lib/server/site';
 import type { RequestHandler } from './$types';
@@ -50,8 +51,8 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
       await migrate();
       await signIn(cookies, salt, key);
     }
-  } catch {
-    return fail(503, { message: '数据库暂时不可用，请检查迁移和绑定后重试' });
+  } catch (error) {
+    return fail(503, { message: quotaMessage(error) ?? '数据库暂时不可用，请检查迁移和绑定后重试' });
   }
   return new Response(null, { status: 204 });
 };

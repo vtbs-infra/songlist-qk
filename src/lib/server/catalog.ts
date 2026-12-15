@@ -1,5 +1,5 @@
 import { database } from './db/client';
-import { encodeState } from './site';
+import { refreshState } from './site';
 import {
   looseKey,
   normalize,
@@ -21,14 +21,14 @@ export class InvalidSong extends Error {
   }
 }
 
-const tagsSql = `(SELECT json_group_array(t.name) FROM song_tags st JOIN tags t ON t.key=st.tag_key WHERE st.song_id=s.id)`;
-export async function listSongs(params: URLSearchParams) {
+export const tagsSql = `(SELECT json_group_array(t.name) FROM song_tags st JOIN tags t ON t.key=st.tag_key WHERE st.song_id=s.id)`;
+export async function listSongs(params: URLSearchParams, limit = pageSize) {
   const db = database();
   const term = normalize((params.get('q') ?? '').slice(0, 256));
   const status = params.get('status');
   const visibility = params.get('visibility');
   const offset =
-    (Math.max(1, Math.min(100000, Number.parseInt(params.get('page') ?? '', 10) || 1)) - 1) * pageSize;
+    (Math.max(1, Math.min(100000, Number.parseInt(params.get('page') ?? '', 10) || 1)) - 1) * limit;
   const clauses = ['1'];
   const args: string[] = [];
   if (term) {
@@ -56,7 +56,7 @@ export async function listSongs(params: URLSearchParams) {
         all
           ? `SELECT id ${from}`
           : `SELECT id,title,artist,version,language,status,is_public,notes,${tagsSql} tags ${from}
-       ORDER BY title,id LIMIT ${pageSize} OFFSET ${offset}`
+       ORDER BY title,id LIMIT ${limit} OFFSET ${offset}`
       )
       .bind(...args)
   ]);
@@ -255,6 +255,13 @@ export async function publish(input: Mutation) {
       )
       .bind(input.revision, selection, expected),
     ...statements,
+    ...publication(db, next)
+  ]);
+  return next;
+}
+
+export function publication(db: D1Database, next: number) {
+  return [
     db.prepare(aggregate).bind(next),
     db
       .prepare(
@@ -265,16 +272,14 @@ export async function publish(input: Mutation) {
       updated_at=unixepoch() WHERE key='public'`
       )
       .bind(next, next),
-    db.prepare(`UPDATE snapshots SET body=(SELECT ${encodeState} FROM site_settings CROSS JOIN
-      (SELECT count(*) song_count FROM songs WHERE is_public=1) WHERE id=1) WHERE key='public'`),
+    db.prepare(refreshState),
     db
       .prepare(`UPDATE snapshot_parts SET created_at=unixepoch() WHERE key='catalog' AND revision=?`)
-      .bind(input.revision),
+      .bind(next - 1),
     db
       .prepare(
         `DELETE FROM snapshot_parts WHERE key='catalog' AND revision<? AND created_at<unixepoch()-3600`
       )
       .bind(next)
-  ]);
-  return next;
+  ];
 }

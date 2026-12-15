@@ -31,7 +31,7 @@
       if (confirm) confirm.value = '';
       const response = await fetch('/api/admin/auth', { method: 'POST', body });
       if (response.status === 204) {
-        location.replace('/admin/dashboard');
+        location.replace(data.setup && !data.site ? '/admin/dashboard?welcome=1' : '/admin/dashboard');
         return;
       }
       message = ((await response.json()) as { message?: string }).message || '登录失败，请刷新后重试。';
@@ -50,6 +50,9 @@
 <main class="grow grid place-items-center px-5 py-12">
   <section>
     <Mark small />
+    {#if data.setup && !data.site}<span class="font-mono text-accent text-sm mt-4 block">
+        01 / 03
+      </span>{/if}
     <h1>{data.setup ? (data.site ? '重设管理密码' : '初始化歌单') : '进入管理后台'}</h1>
     <p class="text-secondary mt-3">
       {data.setup ? '请妥善保管密码，今后管理歌单时需要使用。' : '仅限管理员。请使用设置的密码登录。'}
@@ -97,7 +100,7 @@
       {/if}
       {#if message}<p role="alert">{message}</p>{/if}
       <button class="primary mt-1" disabled={busy}>
-        {busy ? '正在验证…' : data.setup ? '完成设置' : '登录'}
+        {busy ? '正在验证…' : data.setup ? (data.site ? '重设密码' : '下一步 · 选择样式') : '登录'}
       </button>
     </form>
   </section>

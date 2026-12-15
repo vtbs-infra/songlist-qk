@@ -2,9 +2,9 @@
 
 给直播间使用的自托管歌单。重写版基于 SvelteKit、Cloudflare Workers 和 D1，采用 Parity 7.0.0 许可。
 
-**M2 曲库与点歌已验收，尚未发布正式版。** 管理员可以录入、搜索和批量维护曲目，观众可以筛选、随机选歌、复制点歌文字。个性化向导和导入在 M3。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
+**M3 正在验收，尚未发布正式版。** 管理员可以设置首页、导入导出歌单、搜索和批量维护曲目。观众可以筛选、随机选歌、复制点歌文字。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
 
-[重写计划](docs/rewrite-plan.md) · [M2 测量和试用](docs/benchmarks/m2-catalog.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [首轮冷启动实验](docs/benchmarks/m1-cold-start.md) · [M1 架构实验](docs/benchmarks/m1-architecture.md)
+[重写计划](docs/rewrite-plan.md) · [M3 上手验收](docs/benchmarks/m3-onboarding.md) · [M2 测量和试用](docs/benchmarks/m2-catalog.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [首轮冷启动实验](docs/benchmarks/m1-cold-start.md) · [M1 架构实验](docs/benchmarks/m1-architecture.md)
 
 ## 本地启动
 
@@ -15,11 +15,24 @@ npm ci
 npm run dev
 ```
 
-用终端提示的 localhost 地址访问 `/admin`。输入站名和至少 12 个字符的独立密码，成功后进入站点管理。当前版本不需要 `.dev.vars` 或 `ADMIN_PASSWORD`。开发库保存在本机，与线上数据隔离。
+用终端提示的 localhost 地址访问 `/admin`。输入站名和至少 12 个字符的独立密码，成功后选择主题、上传头像，再导入歌单。这两步可以跳过。当前版本不需要 `.dev.vars` 或 `ADMIN_PASSWORD`。开发库保存在本机，与线上数据隔离。
 
 **首次成功提交的人会成为唯一管理员。** 请在部署成功后立即初始化，再对外分享链接。重置密码也会重新打开初始化入口。不要在同一个 D1 上并行运行 M0 和 M1，M0 的 Secret 不会自动转成新管理员。
 
 首页由 SvelteKit Hook 并行读取静态模板和 D1 公开设置，直接返回注入设置的 HTML，首屏脚本在页面首次绘制前应用主题。管理页使用静态页面，登录状态和后台数据由 API 提供。前后台都需要启用 JavaScript。
+
+## 设置首页
+
+在后台「页面设置」里选择主题、标题字体、圆角和默认明暗，填写站名、标题、简介、公告和直播间地址。预览区可以单独切换深浅色。点歌模板必须包含 `{歌名}`，还可使用 `{原唱}` 和 `{版本}`。点击「保存全部设置」后生效。
+
+头像支持 PNG、JPEG 和 WebP。上传前浏览器会居中裁成正方形，压缩到 64 KiB 以内。如果编码不了 WebP，会改用白底 JPEG。压缩失败可以换图，保存失败时可以撤销修改。头像是公开图片，替换后旧地址和已有缓存仍可能可用。
+
+## 导入和导出
+
+1. 在曲库选择「导入歌单」。每行可以填歌名或「歌名 - 原唱」，也可从表格粘贴多列，或上传 UTF-8 编码的 [CSV 示例](docs/examples/songlist.csv)。多列建议保留表头。
+2. 预览时检查语种和公开性。缺少语种时会按文字推断，可直接修改。未填状态和公开性时默认为可唱、公开。歌名、原唱和版本都相同的行会跳过。相似歌名默认不选，核对后可勾选。
+3. 确认数量后保持页面打开。每批最多 250 首，所有批次提交后一次发布。网络中断可在原页面重试，关闭页面后需要重新预览。曲库在导入期间发生变化时，请重新预览。
+4. 「导出 CSV」会下载全部曲目，**包含隐藏曲目和私密备注**。可在另一空站导入，重新导入原站不会覆盖已有曲目。文件不含站点设置和头像。
 
 ## 维护歌单
 

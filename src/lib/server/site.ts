@@ -19,6 +19,7 @@ export async function publicSite() {
 }
 
 export type PublicState = Site & {
+  avatar?: string | null;
   template?: string;
   link?: string;
   linkText?: string;
@@ -28,7 +29,7 @@ export type PublicState = Site & {
 // Keep the projection explicit. Only the writer constructs JSON, even for the empty catalog.
 export const encodeState = `json_object('name',name,'font',font,'theme',theme,'mode',mode,
   'corners',corners,'title',title,'description',description,'announcement',announcement,
-  'template',template,'link',link,'linkText',link_text,'catalog',
+  'avatar',avatar,'template',template,'link',link,'linkText',link_text,'catalog',
   json_object('revision',revision,'format',format,'parts',parts,'count',song_count))`;
 
 export const initializeState = `INSERT OR IGNORE INTO snapshots(key,body,parts,format)
@@ -48,3 +49,6 @@ export async function publicState() {
   // M1 sites remain readable until an administrator signs in.
   return JSON.stringify(await publicSite());
 }
+
+export const refreshState = `UPDATE snapshots SET body=(SELECT ${encodeState} FROM site_settings CROSS JOIN
+      (SELECT count(*) song_count FROM songs WHERE is_public=1) WHERE id=1) WHERE key='public'`;

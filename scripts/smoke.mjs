@@ -1,3 +1,4 @@
+import { songsForImport } from './experiments/onboarding.mjs';
 import { runInNewContext } from 'node:vm';
 import { catalogFixture } from './experiments/catalog.mjs';
 import { Miniflare } from 'miniflare';
@@ -70,7 +71,15 @@ async function run(test) {
         headers: { cookie, origin: source, 'content-type': 'application/json' },
         body: JSON.stringify(body)
       });
-    await test({ db, get, post, versions, tables, mutate });
+    const send = async (path, body, cookie = '', source = origin) => {
+      const payload = new Response(body);
+      return mf.dispatchFetch(origin + path, {
+        method: 'POST',
+        headers: { cookie, origin: source, 'content-type': payload.headers.get('content-type') },
+        body: await payload.arrayBuffer()
+      });
+    };
+    await test({ db, get, post, versions, tables, mutate, send });
   } finally {
     await mf.dispose();
   }
@@ -314,6 +323,8 @@ async function seedV5(db, post) {
   assert.equal(step.idx, 5);
   await db.batch([
     db.prepare("DELETE FROM snapshots WHERE key='public'"),
+    db.prepare('ALTER TABLE site_settings DROP COLUMN settings_version'),
+    db.prepare('DROP TABLE import_batches'),
     db.prepare('ALTER TABLE songs DROP COLUMN public_json'),
     db.prepare('ALTER TABLE songs DROP COLUMN search_key'),
     db.prepare('ALTER TABLE songs DROP COLUMN loose_key'),
@@ -544,3 +555,143 @@ for (const repeat of [1, 9])
       'ms'
     );
   });
+
+await run(async ({ db, get, post, send, mutate }) => {
+  const cookie = cookieFrom(await post(setup));
+  const admin = async () => (await (await get(dashboard, cookie)).json()).settings;
+  const head = async () => injected(await (await get('/')).text());
+  const bytes = Buffer.from(
+    'UklGRjAAAABXRUJQVlA4ICQAAABwAQCdASoBAAEAAgA0JYwCdAGIQAD+8Lpoq9XmVWGEwOwAAAA=',
+    'base64'
+  );
+  const save = async (settings, photo, status = 200) => {
+    const form = new FormData();
+    form.set('settings', JSON.stringify(settings));
+    if (photo) form.set('avatar', new Blob([photo], { type: 'image/webp' }), 'avatar.webp');
+    const response = await send('/api/admin/settings', form, cookie);
+    const data = await response.json();
+    assert.equal(response.status, status, JSON.stringify(data));
+    return data;
+  };
+  const start = await admin();
+  assert.equal((await send('/api/admin/settings', new FormData())).status, 401);
+  assert.equal((await get('/api/admin/import')).status, 401);
+  assert.equal((await send('/api/admin/import', '{}', cookie, 'https://bad.invalid')).status, 403);
+  await save({ ...start, link: 'javascript:alert(1)' }, null, 400);
+  await save({ ...start, template: '{版本}' }, null, 400);
+  await save(start, Buffer.alloc(65537), 400);
+  const site = await save(
+    {
+      ...start,
+      name: '秋日歌单',
+      mode: 'dark',
+      theme: 'plum',
+      link: 'https://example.org',
+      description: '</script>$&'
+    },
+    bytes
+  );
+  assert.equal(site.avatar, createHash('sha256').update(bytes).digest('hex'));
+  const photo = await get('/avatar/' + site.avatar);
+  assert.equal(photo.status, 200);
+  assert.match(photo.headers.get('cache-control'), /immutable/);
+  assert.deepEqual(Buffer.from(await photo.arrayBuffer()), bytes);
+  await save(start, null, 409);
+  await save(site, Buffer.from('bad'), 400);
+  assert.deepEqual(await admin(), site);
+  assert.equal((await head()).avatar, site.avatar);
+  assert.equal((await head()).description, '</script>$&');
+  assert.equal((await head()).settingsVersion, undefined);
+  assert.equal(firstStyle(await (await get('/')).text()).theme, 'plum');
+  const api = '/api/admin/import';
+  const upload = async (input, status = 200) => {
+    const res = await send(api, JSON.stringify(input), cookie);
+    const data = await res.json();
+    assert.equal(res.status, status, JSON.stringify(data));
+    return data;
+  };
+  const job = { job: crypto.randomUUID(), revision: 0 };
+  const chunk = { ...job, part: 0, songs: songsForImport(1, 250) };
+  await upload({ ...chunk, songs: [{ ...chunk.songs[0], language: 'bad' }] }, 400);
+  await upload({ ...chunk, songs: songsForImport(1, 251) }, 400);
+  await upload(chunk);
+  await upload(chunk);
+  await upload({ ...chunk, songs: songsForImport(2, 250) }, 409);
+  await upload({ ...job, parts: 2, count: 500 }, 409);
+  assert.equal((await head()).catalog.revision, 0);
+  assert.equal((await (await get(api, cookie)).json()).total, 0);
+  for (let i = 1; i < 12; i++)
+    await upload({ ...job, part: i, songs: songsForImport(1 + i * 250, 250) });
+  const first = { ...job, count: 3000, parts: 12 };
+  assert.equal((await head()).catalog.count, 0);
+  const receipt = await upload(first);
+  assert.deepEqual(await upload(first), receipt);
+  assert.equal((await head()).catalog.count, 3000);
+  const page = await (await get(api + '?page=12', cookie)).json();
+  assert.equal(page.songs.length, 250);
+  assert.ok(page.songs.every((s) => s.tags.includes('Rock') && s.notes.startsWith('仅供后台')));
+  const conflict = { job: crypto.randomUUID(), revision: 1 };
+  await upload({ ...conflict, part: 0, songs: songsForImport(3000, 2) });
+  await upload({ ...conflict, parts: 1, count: 2 }, 409);
+  assert.equal((await (await get(api, cookie)).json()).total, 3000);
+  const second = { job: crypto.randomUUID(), revision: 1 };
+  for (let i = 0; i < 8; i++)
+    await upload({ ...second, part: i, songs: songsForImport(3001 + i * 250, 250) });
+  assert.equal((await head()).catalog.count, 3000);
+  await upload({ ...second, parts: 8, count: 2000 });
+  const full = await head();
+  assert.equal(full.catalog.revision, 2);
+  assert.equal(full.catalog.count, 5000);
+  assert.equal(full.avatar, site.avatar);
+  assert.equal(full.catalog.parts, 2);
+  const rows = [];
+  let snapshotBytes = 0;
+  for (let i = 0; i < full.catalog.parts; i++) {
+    const response = await get('/s/2' + (i ? '/' + i : ''));
+    assert.match(response.headers.get('cache-control'), /immutable/);
+    const body = await response.text();
+    assert.doesNotMatch(body, /仅供后台/);
+    snapshotBytes += Buffer.byteLength(body);
+    rows.push(...JSON.parse(body));
+  }
+  assert.equal(rows.length, 5000);
+  const ids = new Set();
+  for (let i = 0; i < 20; i++) {
+    const data = await (await get(api + '?page=' + (i + 1), cookie)).json();
+    assert.equal(data.revision, 2);
+    assert.equal(data.songs.length, 250);
+    const expected = songsForImport(i * 250 + 1, 250);
+    for (const [j, song] of data.songs.entries()) {
+      ids.add(song.id);
+      assert.equal(song.title, expected[j].title);
+      assert.equal(song.notes, expected[j].notes);
+      assert.deepEqual(rows[i * 250 + j], [
+        song.title,
+        song.artist,
+        song.version,
+        song.language,
+        song.status,
+        song.tags
+      ]);
+    }
+  }
+  assert.equal(ids.size, 5000);
+  console.log('PASS 5000 exported songs match two public snapshot parts,', snapshotBytes, 'bytes');
+  const stale = { job: crypto.randomUUID(), revision: 2 };
+  await upload({ ...stale, part: 0, songs: songsForImport(5001, 1) });
+  assert.equal(
+    (await mutate({ action: 'hide', ids: [page.songs[0].id], revision: 2 }, cookie)).status,
+    200
+  );
+  await upload({ ...stale, parts: 1, count: 1 }, 409);
+  const before = (await head()).catalog;
+  await db.prepare('UPDATE media SET created_at=0').run();
+  await save({ ...site, avatar: null, template: '{歌名} - {原唱} {版本}' });
+  assert.deepEqual((await head()).catalog, before);
+  assert.equal((await head()).avatar, null);
+  assert.equal((await get('/avatar/' + site.avatar)).status, 200);
+  assert.equal(await db.prepare('SELECT count(*) n FROM songs').first('n'), 5000);
+  console.log(
+    'PASS settings, avatar rollback, 3000 + 2000 imports, staged retries, deduplication, conflicts and snapshots'
+  );
+});

@@ -50,6 +50,20 @@
       "when": 1797324583818,
       "tag": "0006_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797346326139,
+      "tag": "0007_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797346392393,
+      "tag": "0008_settings_version",
+      "breakpoints": true
     }
   ]
 }

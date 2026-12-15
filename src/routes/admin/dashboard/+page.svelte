@@ -1,11 +1,18 @@
 <script lang="ts">
+  import SettingsPanel from '../../../lib/components/SettingsPanel.svelte';
+  import Transfer from '../../../lib/components/Transfer.svelte';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/state';
+  import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
   import { latestTag, compareTags } from '#lib/domain/releases';
   import Library from '../../../lib/components/Library.svelte';
   let library = $state<Library>();
   let available = $state(false);
   let total = $state(0);
-  let management = $state(false);
+  let tab = $state('library');
+  let welcome = $state(false);
+  let transfer = $state<Transfer>();
   import Confirm from '../../../lib/components/Confirm.svelte';
   import AutoUpdate from '../../../lib/components/AutoUpdate.svelte';
   import type { PageProps } from './$types';
@@ -13,6 +20,12 @@
   let latest = $state('检查中…');
   let outdated = $state(false);
   onMount(() => {
+    const params = page.url.searchParams;
+    if (data.settings && (params.has('welcome') || params.has('start'))) {
+      welcome = params.has('welcome');
+      tab = welcome ? 'settings' : 'start';
+      replaceState(resolve('/admin/dashboard'), page.state);
+    }
     latestTag(fetch)
       .then((tag) => {
         latest = tag || '暂无正式版本';
@@ -27,28 +40,73 @@
 </svelte:head>
 <main class="wrap grow py-12">
   <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
-    <h1 class="grow">曲库管理</h1>
-    {#if !data.pending && !management}<button
-        class="primary"
-        disabled={!available}
-        onclick={() => library?.open()}
-      >
-        ＋ 添加曲目
-      </button>{/if}
+    <h1 class="grow">
+      {tab === 'settings'
+        ? welcome
+          ? '初始化歌单'
+          : '页面设置'
+        : tab === 'management'
+          ? '自动更新与登录'
+          : tab === 'start'
+            ? '准备曲库'
+            : '曲库管理'}
+    </h1>
+    {#if !data.pending && tab === 'library'}
+      <button class="primary" disabled={!available} onclick={() => library?.open()}>＋ 添加曲目</button>
+      <button class="outline" disabled={!available} onclick={() => transfer?.open()}>导入歌单</button>
+      <button class="outline" disabled={!available} onclick={() => transfer?.open(true)}>
+        导出 CSV
+      </button>
+    {/if}
     <form method="POST" action="/api/admin/logout"><button class="outline">退出</button></form>
   </div>
   {#if !data.pending}
-    <div class="flex gap-7 border-b border-hairline mb-6">
-      <button class="tab" aria-pressed={!management} onclick={() => (management = false)}>
-        曲库&emsp;<span class="font-mono text-sm">{total}</span>
-      </button>
-      <button class="tab" aria-pressed={management} onclick={() => (management = true)}>
-        自动更新与登录
-      </button>
-    </div>
-    <div hidden={management}><Library bind:this={library} bind:total bind:available /></div>
+    {#if !welcome && tab !== 'start'}
+      <div class="flex flex-wrap gap-5 border-b border-hairline mb-6">
+        <button class="tab" aria-pressed={tab === 'library'} onclick={() => (tab = 'library')}>
+          曲库 <span class="font-mono text-sm">{total}</span>
+        </button>
+        <button class="tab" aria-pressed={tab === 'settings'} onclick={() => (tab = 'settings')}>
+          页面设置
+        </button>
+        <button class="tab" aria-pressed={tab === 'management'} onclick={() => (tab = 'management')}>
+          自动更新与登录
+        </button>
+      </div>
+    {/if}
+    {#if tab === 'start'}
+      <section class="card">
+        <span class="font-mono text-accent text-sm">03 / 03</span>
+        <h2 class="mt-2">开始收录歌曲</h2>
+        <p class="text-secondary mt-2">可以从表格粘贴、上传 CSV，或逐首添加。稍后也能在曲库中导入。</p>
+        <div class="flex flex-wrap gap-4 mt-6">
+          <button class="primary" disabled={!available} onclick={() => transfer?.open()}>
+            导入歌单
+          </button>
+          <button class="outline" onclick={() => (tab = 'library')}>进入曲库</button>
+        </div>
+      </section>
+      <AutoUpdate file={data.updateFile} development={data.version.includes('-')} />
+    {/if}
+    <div hidden={tab !== 'library'}><Library bind:this={library} bind:total bind:available /></div>
+    <Transfer
+      bind:this={transfer}
+      complete={() => {
+        library?.reload();
+        tab = 'library';
+      }}
+    />
+    {#if data.settings}
+      <div hidden={tab !== 'settings'}>
+        <SettingsPanel
+          initial={data.settings}
+          {welcome}
+          finish={() => location.replace('/admin/dashboard?start=1')}
+        />
+      </div>
+    {/if}
   {/if}
-  <div hidden={!management && !data.pending}>
+  <div hidden={tab !== 'management' && !data.pending}>
     <section class="card">
       <h2>{data.site?.name}</h2>
       {#if data.pending}

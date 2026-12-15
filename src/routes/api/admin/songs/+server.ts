@@ -1,9 +1,12 @@
+import { quotaMessage } from '#lib/server/db/quota';
 import { json } from '@sveltejs/kit';
 import { InvalidSong, listSongs, publish, type Mutation } from '#lib/server/catalog';
 import type { RequestHandler } from './$types';
 
 function failure(error: unknown) {
   if (error instanceof InvalidSong) return json({ message: error.message }, { status: error.status });
+  const message = quotaMessage(error);
+  if (message) return json({ message }, { status: 503 });
   const reason = String(error);
   if (reason.includes('songs.dedupe_key'))
     return json({ message: '已有同名、同原唱和同版本的曲目，请修改或编辑原曲目。' }, { status: 409 });

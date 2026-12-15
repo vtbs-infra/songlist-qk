@@ -8,6 +8,7 @@ export const load: PageLoad = async ({ fetch }) => {
   if (!res.ok) error(503, '无法读取管理信息');
   return (await res.json()) as {
     site: Site | null;
+    settings: import('#lib/domain/settings').Settings | null;
     schema: number;
     pending: boolean;
     version: string;

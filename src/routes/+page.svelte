@@ -58,7 +58,14 @@
             初始化歌单 <span aria-hidden="true">→</span>
           </a>{/if}
       </div>
-      <div class="symbol"><Mark /></div>
+      <div class="symbol">
+        {#if data.site?.avatar}<img
+            src={'/avatar/' + data.site.avatar}
+            width="192"
+            height="192"
+            alt={data.site.name + '头像'}
+          />{:else}<Mark />{/if}
+      </div>
     </div>
   </section>
   {#if catalog?.count}
@@ -98,6 +105,15 @@
     align-items: center;
     padding-block: clamp(40px, 4vw, 56px);
     overflow-wrap: anywhere;
+  }
+  .symbol img {
+    width: min(192px, 100%);
+    aspect-ratio: 1;
+    object-fit: cover;
+    margin: auto;
+    border-radius: 50%;
+    border: 6px solid var(--bg-surface);
+    box-shadow: 0 0 0 1px var(--border-hairline);
   }
   .empty {
     text-align: center;

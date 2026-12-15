@@ -119,6 +119,7 @@ export const settings = sqliteTable(
     corners: text('corners', { enum: corners }).notNull().default('balanced'),
     font: text('font', { enum: titles }).notNull().default('serif'),
     template: text('template').notNull().default('点歌 {歌名}'),
+    settingsVersion: integer('settings_version').notNull().default(0),
     wishes: integer('wishes', { mode: 'boolean' }).notNull().default(false)
   },
   () => [check('singleton_site', sql`id = 1 AND length(trim(name)) > 0`)]
@@ -157,4 +158,17 @@ export const rateLimits = sqliteTable(
     resetAt: integer('reset_at').notNull()
   },
   (t) => [index('limits_expiry').on(t.resetAt)]
+);
+
+// Each upload is staged separately. Part -1 is a receipt for retries after a lost response.
+export const importBatches = sqliteTable(
+  'import_batches',
+  {
+    job: text('job').notNull(),
+    part: integer('part').notNull(),
+    revision: integer('revision').notNull(),
+    body: text('body').notNull(),
+    createdAt: integer('created_at').notNull()
+  },
+  (t) => [primaryKey({ columns: [t.job, t.part] })]
 );

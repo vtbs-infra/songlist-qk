@@ -1,0 +1,1 @@
+ALTER TABLE `site_settings` ADD `settings_version` integer DEFAULT 0 NOT NULL;

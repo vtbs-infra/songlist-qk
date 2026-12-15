@@ -154,6 +154,13 @@
       busy = false;
     }
   }
+  export function reload() {
+    term = status = visibility = '';
+    page = 1;
+    selected = new Set();
+    clearTimeout(timer);
+    void load();
+  }
   export function open(song?: RecordSong) {
     if (busy || loading || message || !result) return;
     draft = song ? { ...song, tags: song.tags.join('，') } : blank();
