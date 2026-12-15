@@ -232,7 +232,7 @@ async function edit(db: D1Database, input: Mutation) {
 }
 
 // Reserve room for the last record and D1's row metadata. Each part is a standalone JSON array.
-// See docs/benchmarks/m2-catalog.md for sustained CPU at different chunk sizes.
+// See docs/development.md for the measured snapshot sizes and CPU.
 const partBytes = 320_000;
 const aggregate = `WITH ordered AS (
   SELECT public_json, title, id,

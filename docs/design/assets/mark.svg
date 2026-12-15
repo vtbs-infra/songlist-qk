@@ -1,6 +1,0 @@
-<svg viewBox="0 0 360 176" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- 标题区大图形（未上传头像时）。弧用 --text-primary，圆点用 --accent，基线用 --border-hairline -->
-  <path d="M44 126C56 62 110 24 180 24C250 24 304 62 316 126C316.7 129.6 312.6 131.5 310.7 128.4C293 90 247 46 180 46C113 46 67 90 49.3 128.4C47.4 131.5 43.3 129.6 44 126Z" fill="#231b15"/>
-  <circle cx="180" cy="116" r="14" fill="#a63222"/>
-  <line x1="8" y1="154" x2="352" y2="154" stroke="#d8cbb8" stroke-width="1"/>
-</svg>
