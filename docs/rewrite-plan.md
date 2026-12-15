@@ -1,8 +1,8 @@
 # songlist-qk 重写执行计划
 
-2026-12-15 · M0、M1、M2、M3 结项 · [M0 基线](benchmarks/2026-12-14.md) · [复测](benchmarks/m0.md) · [M1 架构实验](benchmarks/m1-architecture.md) · [部署与升级](benchmarks/m1-deploy.md)
+2026-12-15 · M0 至 M4 结项 · [M0 基线](benchmarks/2026-12-14.md) · [复测](benchmarks/m0.md) · [M1 架构实验](benchmarks/m1-architecture.md) · [部署与升级](benchmarks/m1-deploy.md)
 
-**[M4 愿望单](benchmarks/m4-wishes.md)已完成本地与独立云端验证，待人工体验验收。** v1.0 采用 SvelteKit、Cloudflare Workers 和 D1。部署者在网页设置管理员密码，初始化后可自愿开启自动更新。M1 已验证空站底座和隔离升级路径。[M2 曲库与点歌](benchmarks/m2-catalog.md)已通过人工验收和两组 5,000 首曲库的云端测试。[M3 上手](benchmarks/m3-onboarding.md)已验收，复测了 3,000 首导入、追加至 5,000 首和带头像的访问高峰。未发布正式版。
+**[M4 愿望单](benchmarks/m4-wishes.md)已验收，进入 v1.0 发布准备。** v1.0 采用 SvelteKit、Cloudflare Workers 和 D1。部署者在网页设置管理员密码，初始化后可自愿开启自动更新。M1 已验证空站底座和隔离升级路径。[M2 曲库与点歌](benchmarks/m2-catalog.md)已通过人工验收和两组 5,000 首曲库的云端测试。[M3 上手](benchmarks/m3-onboarding.md)已验收，复测了 3,000 首导入、追加至 5,000 首和带头像的访问高峰。未发布正式版。
 
 ## v1.0 的交付目标
 
