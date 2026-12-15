@@ -8,6 +8,13 @@
       "when": 1797358366398,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797365439787,
+      "tag": "0001_drop_songs_title",
+      "breakpoints": true
     }
   ]
 }

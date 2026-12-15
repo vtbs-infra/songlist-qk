@@ -26,7 +26,7 @@ const journal = JSON.parse(readFileSync('migrations/meta/_journal.json', 'utf8')
 const nextSql = 'CREATE INDEX songs_upgrade_probe ON songs (updated_at);';
 const nextStep = {
   idx: journal.length,
-  tag: '0001_upgrade_rehearsal',
+  tag: String(journal.length).padStart(4, '0') + '_upgrade_rehearsal',
   checksum: createHash('sha256').update(nextSql).digest('hex'),
   statements: [nextSql]
 };
@@ -413,6 +413,37 @@ await run(async ({ db, post, get, versions, mutate, send }) => {
 }, upgradedModules);
 
 await run(async ({ db, post, get, versions, mutate }) => {
+  const cookie = cookieFrom(await post(setup));
+  const song = {
+    title: '升级前',
+    artist: '',
+    version: '',
+    language: 'zh',
+    status: 'ready',
+    isPublic: true
+  };
+  const saved = await mutate(
+    { action: 'save', revision: 0, song: { ...song, tags: '', notes: '' } },
+    cookie
+  );
+  assert.equal(saved.status, 200);
+  // Roll the schema back to v1.0.0: the baseline alone, with the title index it created.
+  await db.batch([
+    db.prepare('CREATE INDEX songs_title ON songs (title,id)'),
+    db.prepare('DELETE FROM app_migrations WHERE idx>=1')
+  ]);
+  assert.equal(await versions(), 1);
+  cookieFrom(await post(login));
+  assert.equal(await versions(), journal.length);
+  assert.equal(
+    await db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='songs_title'").first('n'),
+    0
+  );
+  assert.deepEqual(await (await get('/s/1')).json(), [['升级前', '', '', 'zh', 'ready', []]]);
+  console.log('PASS a v1.0.0 database drops the unused title index on login');
+});
+
+await run(async ({ db, post, get, versions, mutate }) => {
   const { cookie: oldCookie } = await seedV1({ db, post, mutate });
   await db.prepare('DELETE FROM admin WHERE id=1').run();
   assert.equal((await get(sessionPath, oldCookie)).status, 401);
@@ -532,12 +563,21 @@ await run(async ({ db, get, post, mutate }) => {
   assert.equal((await list('?status=learning')).count, 2);
   assert.deepEqual((await (await get('/s/8')).json())[0][4], 'learning');
   await db.prepare('DROP TRIGGER fail').run();
-  await send({ action: 'delete', revision: 8, ids: all.ids });
+  await send({ action: 'save', revision: 8, song: { ...body, title: 'A later', tags: '' } });
+  assert.deepEqual(
+    (await list()).songs.map((s) => s.title),
+    ['改名', body.title, 'A later']
+  );
+  assert.deepEqual(
+    (await (await get('/s/9')).json()).map((s) => s[0]),
+    ['改名', 'A later']
+  );
+  await send({ action: 'delete', revision: 9, ids: (await list('?ids=1')).ids });
   assert.equal((await head()).parts, 0);
   assert.equal((await list()).total, 0);
-  assert.equal((await get('/s/9')).status, 404);
+  assert.equal((await get('/s/10')).status, 404);
   console.log(
-    'PASS authorization, duplicate rules, private fields, tags, atomic failure, concurrent saves and retained snapshots'
+    'PASS authorization, duplicate rules, private fields, tags, entry order, atomic failure, concurrent saves and retained snapshots'
   );
 });
 
