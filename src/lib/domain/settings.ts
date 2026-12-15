@@ -13,6 +13,7 @@ export type Settings = {
   corners: (typeof corners)[number];
   font: (typeof titles)[number];
   avatar: string | null;
+  wishes: boolean;
   settingsVersion: number;
 };
 
@@ -28,6 +29,7 @@ export const themeNames = {
 export function cleanSettings(input: Settings): Settings {
   if (
     !input ||
+    typeof input.wishes !== 'boolean' ||
     !Number.isSafeInteger(input.settingsVersion) ||
     input.settingsVersion < 0 ||
     !themes.includes(input.theme) ||
@@ -78,6 +80,7 @@ export function cleanSettings(input: Settings): Settings {
     corners: input.corners,
     font: input.font,
     avatar: input.avatar,
+    wishes: input.wishes,
     settingsVersion: input.settingsVersion
   };
 }

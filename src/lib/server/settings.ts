@@ -3,13 +3,14 @@ import { avatarLimit, cleanSettings, type Settings } from '#lib/domain/settings'
 import { database } from './db/client';
 import { refreshState } from './site';
 
-export function readSettings() {
-  return database()
+export async function readSettings() {
+  const row = await database()
     .prepare(
       `SELECT name,title,description,announcement,link,link_text AS linkText,
-    theme,mode,corners,font,template,avatar,settings_version AS settingsVersion FROM site_settings WHERE id=1`
+    theme,mode,corners,font,template,avatar,wishes,settings_version AS settingsVersion FROM site_settings WHERE id=1`
     )
-    .first<Settings>();
+    .first<Omit<Settings, 'wishes'> & { wishes: number }>();
+  return row && { ...row, wishes: !!row.wishes };
 }
 
 export async function saveSettings(input: Settings, file: FormDataEntryValue | null) {
@@ -47,7 +48,7 @@ export async function saveSettings(input: Settings, file: FormDataEntryValue | n
       .prepare(
         `UPDATE site_settings SET settings_version=CASE WHEN settings_version=? AND
      (? OR ? IS NULL OR avatar=?) THEN settings_version+1 END,
-     name=?,title=?,description=?,announcement=?,link=?,link_text=?,theme=?,mode=?,corners=?,font=?,template=?,avatar=? WHERE id=1`
+     name=?,title=?,description=?,announcement=?,link=?,link_text=?,theme=?,mode=?,corners=?,font=?,template=?,wishes=?,avatar=? WHERE id=1`
       )
       .bind(
         s.settingsVersion,
@@ -65,6 +66,7 @@ export async function saveSettings(input: Settings, file: FormDataEntryValue | n
         s.corners,
         s.font,
         s.template,
+        Number(s.wishes),
         s.avatar
       ),
     db.prepare(refreshState),

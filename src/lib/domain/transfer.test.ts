@@ -63,6 +63,7 @@ test('settings protect links and require the song title', () => {
     link: '',
     linkText: '前往',
     avatar: null,
+    wishes: false,
     settingsVersion: 0
   };
   expect(cleanSettings(s).name).toBe('站点');

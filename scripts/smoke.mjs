@@ -695,3 +695,119 @@ await run(async ({ db, get, post, send, mutate }) => {
     'PASS settings, avatar rollback, 3000 + 2000 imports, staged retries, deduplication, conflicts and snapshots'
   );
 });
+
+await run(async ({ db, send, post, get, tables, mutate }) => {
+  const api = '/api/wishes';
+  const inbox = '/api/admin/wishes';
+  const jsonBody = (data) => new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const wish = { title: '春の歌', artist: '歌手', nickname: '私密昵称', message: '后台留言</script>' };
+  const submit = (data = wish, origin) => send(api, jsonBody(data), '', origin);
+  assert.equal((await submit()).status, 503);
+  assert.equal(await tables(), 0);
+  assert.equal((await get(inbox)).status, 401);
+  assert.equal((await send(inbox, jsonBody({}))).status, 401);
+  const cookie = cookieFrom(await post(setup));
+  const admin = async () => (await get(dashboard, cookie)).json();
+  const state = async () => injected(await (await get('/')).text());
+  const list = async (status = 'pending', page = 1) =>
+    (await get(inbox + '?status=' + status + '&page=' + page, cookie)).json();
+  const review = (id, action, options = {}) => send(inbox, jsonBody({ id, action, ...options }), cookie);
+  const settings = async (wishes) => {
+    const body = new FormData();
+    body.set('settings', JSON.stringify({ ...(await admin()).settings, wishes }));
+    const res = await send('/api/admin/settings', body, cookie);
+    assert.equal(res.status, 200);
+    assert.equal((await state()).wishes, wishes);
+  };
+  assert.equal((await state()).wishes, false);
+  assert.equal((await submit()).status, 403);
+  assert.equal(await db.prepare('SELECT count(*) n FROM rate_limits').first('n'), 0);
+  await settings(true);
+  assert.equal((await submit(wish, 'https://wrong.invalid')).status, 403);
+  assert.equal((await send(inbox, jsonBody({}), cookie, 'https://wrong.invalid')).status, 403);
+  assert.equal((await send(api, 'bad')).status, 415);
+  assert.equal((await submit({ title: ' ' })).status, 400);
+  assert.equal((await submit({ title: 'X', language: 'bad' })).status, 400);
+  assert.equal((await submit({ title: 'X', message: 'a'.repeat(8193) })).status, 413);
+  assert.equal((await get(inbox + '?status=no', cookie)).status, 400);
+  const last = await db.prepare('SELECT * FROM app_migrations ORDER BY idx DESC LIMIT 1').first();
+  await db.prepare('DELETE FROM app_migrations WHERE idx=?').bind(last.idx).run();
+  assert.equal((await submit()).status, 503);
+  assert.equal((await review('any', 'refuse')).status, 409);
+  assert.equal((await list()).counts.all, 0);
+  assert.equal(await db.prepare('SELECT count(*) n FROM rate_limits').first('n'), 0);
+  await db
+    .prepare('INSERT INTO app_migrations(idx,tag,checksum) VALUES(?,?,?)')
+    .bind(last.idx, last.tag, last.checksum)
+    .run();
+  const attempts = await Promise.all(Array.from({ length: 8 }, () => submit()));
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [204, 204, 204, 429, 429, 429, 429, 429]);
+  assert.ok(attempts.every((r) => r.headers.get('cache-control') === 'no-store'));
+  assert.equal(await db.prepare('SELECT count FROM rate_limits').first('count'), 3);
+  const pending = await list();
+  assert.deepEqual(pending.counts, { pending: 3, accepted: 0, refused: 0, all: 3 });
+  assert.equal((await admin()).pendingWishes, 3);
+  const [one, two, three] = pending.rows;
+  assert.equal(one.language, null);
+  assert.equal(one.message, wish.message);
+  await settings(false);
+  assert.equal((await submit()).status, 403);
+  assert.equal((await state()).catalog.revision, 0);
+  await db
+    .prepare(
+      "CREATE TRIGGER block_wish BEFORE INSERT ON snapshot_parts BEGIN SELECT RAISE(ABORT,'test rollback'); END"
+    )
+    .run();
+  assert.equal((await review(one.id, 'accept')).status, 503);
+  assert.equal((await list()).counts.pending, 3);
+  assert.equal(await db.prepare('SELECT count(*) n FROM songs').first('n'), 0);
+  await db.prepare('DROP TRIGGER block_wish').run();
+  const accepted = await Promise.all([review(one.id, 'accept'), review(one.id, 'accept')]);
+  assert.deepEqual(accepted.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await state()).catalog.revision, 1);
+  assert.equal((await state()).wishes, false);
+  const snapshot = await (await get('/s/1')).text();
+  assert.deepEqual(JSON.parse(snapshot), [[wish.title, wish.artist, '', 'ja', 'learning', []]]);
+  assert.doesNotMatch(snapshot + (await (await get('/')).text()), /私密昵称|后台留言/);
+  assert.equal((await (await review(two.id, 'accept')).json()).result, 'linked');
+  assert.equal((await state()).catalog.revision, 1);
+  assert.equal((await review(three.id, 'refuse')).status, 200);
+  assert.equal((await review(three.id, 'accept')).status, 409);
+  assert.deepEqual((await list('all')).counts, { pending: 0, accepted: 2, refused: 1, all: 3 });
+  assert.ok((await list('accepted')).rows.every((r) => r.songTitle === wish.title));
+  assert.equal((await review(one.id, 'delete')).status, 200);
+  assert.equal((await review(one.id, 'delete')).status, 409);
+  assert.equal(await db.prepare('SELECT count(*) n FROM songs').first('n'), 1);
+  const { id } = await db.prepare('SELECT id FROM songs').first();
+  assert.equal((await mutate({ revision: 1, action: 'hide', ids: [id] }, cookie)).status, 200);
+  await settings(true);
+  await db.prepare('UPDATE rate_limits SET reset_at=0').run();
+  for (const data of [wish, { title: wish.title }, { title: '新曲', language: 'yue' }])
+    assert.equal((await submit(data)).status, 204);
+  const next = (await list()).rows;
+  const exact = next.find((r) => r.artist);
+  const loose = next.find((r) => !r.artist && r.title === wish.title);
+  const song = next.find((r) => r.title === '新曲');
+  assert.equal((await (await review(exact.id, 'accept')).json()).result, 'linked');
+  assert.equal((await state()).catalog.count, 0);
+  const choice = await (await review(loose.id, 'accept')).json();
+  assert.equal(choice.result, 'choose');
+  assert.equal(choice.matches[0].isPublic, false);
+  assert.equal((await review(loose.id, 'link', { songId: 'not-found' })).status, 409);
+  assert.equal((await review(loose.id, 'link', { songId: id })).status, 200);
+  assert.equal((await state()).catalog.revision, 2);
+  assert.equal((await review(song.id, 'accept')).status, 200);
+  assert.deepEqual(await (await get('/s/3')).json(), [['新曲', '', '', 'yue', 'learning', []]]);
+  assert.equal((await mutate({ revision: 3, action: 'delete', ids: [id] }, cookie)).status, 200);
+  assert.ok((await list('accepted')).rows.some((row) => row.songTitle === null));
+  await db
+    .prepare(
+      "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<31) INSERT INTO requests(id,song_title,created_at) SELECT 'id'||i,'title'||i,unixepoch() FROM n"
+    )
+    .run();
+  assert.equal((await list()).rows.length, 30);
+  assert.equal((await list('pending', 2)).rows.length, 1);
+  console.log(
+    'PASS wish switch, schema guard, anonymous submissions, atomic limit, moderation, privacy, deduplication, rollback and pagination'
+  );
+});

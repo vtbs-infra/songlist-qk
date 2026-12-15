@@ -223,7 +223,12 @@ async function edit(db: D1Database, input: Mutation) {
         .bind(selection)
     );
 
-  return { statements, selection, expected: input.action === 'save' && !input.song.id ? 0 : ids.length };
+  return {
+    statements,
+    selection,
+    firstId: ids[0],
+    expected: input.action === 'save' && !input.song.id ? 0 : ids.length
+  };
 }
 
 // Reserve room for the last record and D1's row metadata. Each part is a standalone JSON array.
@@ -240,11 +245,23 @@ INSERT INTO snapshot_parts(key,revision,part,body,created_at)
  FROM ordered GROUP BY part`;
 
 // A missing, stale or incomplete head fails a NOT NULL constraint before commit.
-export async function publish(input: Mutation) {
+export async function publish(input: Mutation, wishId?: string) {
   if (!input || !Number.isSafeInteger(input.revision) || input.revision < 0)
     throw new InvalidSong('缺少曲库版本');
   const db = database();
-  const { statements, selection, expected } = await edit(db, input);
+  const { statements, selection, firstId, expected } = await edit(db, input);
+  if (wishId) {
+    // A concurrent refusal or deletion must roll back the new song and its snapshot.
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO snapshots(key,body) SELECT 'public',NULL
+        WHERE NOT EXISTS(SELECT 1 FROM requests WHERE id=? AND status='pending')`
+        )
+        .bind(wishId),
+      db.prepare("UPDATE requests SET song_id=?,status='accepted' WHERE id=?").bind(firstId, wishId)
+    );
+  }
   const next = input.revision + 1;
   await db.batch([
     db

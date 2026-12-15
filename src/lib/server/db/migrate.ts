@@ -25,6 +25,10 @@ async function applied(db: D1Database) {
   return results.length;
 }
 
+export async function schemaCurrent() {
+  return (await applied(database())) === steps.length;
+}
+
 export async function migrate() {
   const db = database();
   const exists = await db

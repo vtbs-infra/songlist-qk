@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Inbox from '../../../lib/components/Inbox.svelte';
   import SettingsPanel from '../../../lib/components/SettingsPanel.svelte';
   import Transfer from '../../../lib/components/Transfer.svelte';
   import { goto } from '$app/navigation';
@@ -17,6 +18,7 @@
   import AutoUpdate from '../../../lib/components/AutoUpdate.svelte';
   import type { PageProps } from './$types';
   let { data }: PageProps = $props();
+  let pendingCount = $state<number>();
   let latest = $state('检查中…');
   let outdated = $state(false);
   function enterLibrary() {
@@ -54,7 +56,9 @@
           ? '自动更新与登录'
           : tab === 'start'
             ? '准备曲库'
-            : '曲库管理'}
+            : tab === 'wishes'
+              ? '愿望单'
+              : '曲库管理'}
     </h1>
     {#if !data.pending && tab === 'library'}
       <button class="primary" disabled={!available} onclick={() => library?.open()}>＋ 添加曲目</button>
@@ -67,9 +71,12 @@
   </div>
   {#if !data.pending}
     {#if !welcome && tab !== 'start'}
-      <div class="flex flex-wrap gap-5 border-b border-hairline mb-6">
+      <div class="flex flex-wrap gap-x-4 gap-y-1 md:gap-5 border-b border-hairline mb-6">
         <button class="tab" aria-pressed={tab === 'library'} onclick={() => (tab = 'library')}>
           曲库 <span class="font-mono text-sm">{total}</span>
+        </button>
+        <button class="tab" aria-pressed={tab === 'wishes'} onclick={() => (tab = 'wishes')}>
+          愿望单 <span class="text-accent font-mono text-sm">{pendingCount ?? data.pendingWishes}</span>
         </button>
         <button class="tab" aria-pressed={tab === 'settings'} onclick={() => (tab = 'settings')}>
           页面设置
@@ -94,6 +101,14 @@
       <AutoUpdate file={data.updateFile} development={data.version.includes('-')} />
     {/if}
     <div hidden={tab !== 'library'}><Library bind:this={library} bind:total bind:available /></div>
+    {#if tab === 'wishes'}
+      <Inbox
+        enabled={!!data.settings?.wishes}
+        settings={() => (tab = 'settings')}
+        count={(n) => (pendingCount = n)}
+        added={() => library?.reload()}
+      />
+    {/if}
     <Transfer
       bind:this={transfer}
       complete={() => {

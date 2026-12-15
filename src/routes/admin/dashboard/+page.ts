@@ -11,6 +11,7 @@ export const load: PageLoad = async ({ fetch }) => {
     settings: import('#lib/domain/settings').Settings | null;
     schema: number;
     pending: boolean;
+    pendingWishes: number;
     version: string;
     updateFile: string;
   };

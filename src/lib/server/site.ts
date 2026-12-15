@@ -19,6 +19,7 @@ export async function publicSite() {
 }
 
 export type PublicState = Site & {
+  wishes?: boolean;
   avatar?: string | null;
   template?: string;
   link?: string;
@@ -29,7 +30,7 @@ export type PublicState = Site & {
 // Keep the projection explicit. Only the writer constructs JSON, even for the empty catalog.
 export const encodeState = `json_object('name',name,'font',font,'theme',theme,'mode',mode,
   'corners',corners,'title',title,'description',description,'announcement',announcement,
-  'avatar',avatar,'template',template,'link',link,'linkText',link_text,'catalog',
+  'wishes',json(CASE WHEN wishes=1 THEN 'true' ELSE 'false' END),'avatar',avatar,'template',template,'link',link,'linkText',link_text,'catalog',
   json_object('revision',revision,'format',format,'parts',parts,'count',song_count))`;
 
 export const initializeState = `INSERT OR IGNORE INTO snapshots(key,body,parts,format)

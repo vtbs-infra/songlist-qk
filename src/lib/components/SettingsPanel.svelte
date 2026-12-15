@@ -214,6 +214,13 @@
         <label>直播间按钮文字<input bind:value={form.linkText} required={!!form.link} /></label>
       </section>
       <section class="card grid gap-3">
+        <h2>愿望单</h2>
+        <label class="flex flex-row justify-between items-center gap-4">
+          接收观众愿望<input type="checkbox" bind:checked={form.wishes} />
+        </label>
+        <p class="text-secondary text-sm">关闭后隐藏所有许愿入口，已收到的愿望仍可在后台处理。</p>
+      </section>
+      <section class="card grid gap-3">
         <h2>点歌模板</h2>
         <label>复制到剪贴板的文字<input required bind:value={form.template} /></label>
         <p class="text-sm text-secondary">必须包含 {'{歌名}'}，可加 {'{原唱}'} 和 {'{版本}'}。</p>
@@ -241,7 +248,10 @@
           {#if form.announcement}<p class="text-accent mb-2">●&emsp;{form.announcement}</p>{/if}
           <h2>{form.title}</h2>
           <p class="text-secondary mt-2">{form.description || '这里会收录可以点唱的歌曲。'}</p>
-          {#if form.link}<span class="primary mt-4">{form.linkText} ↗</span>{/if}
+          <div class="mt-4 flex flex-wrap items-center gap-3">
+            {#if form.link}<span class="primary">{form.linkText} ↗</span>{/if}
+            {#if form.wishes}<span class="text-accent text-sm">写下愿望</span>{/if}
+          </div>
         </div>
         {#if photo}<img src={photo} alt="头像预览" />{:else}<Mark />{/if}
       </div>

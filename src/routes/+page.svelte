@@ -3,6 +3,11 @@
   import { onMount, tick } from 'svelte';
   import { download, type Song } from '#lib/domain/catalog';
   import Audience from '../lib/components/Audience.svelte';
+  import WishForm from '../lib/components/WishForm.svelte';
+  let wishes = $state<WishForm>();
+  function openWish(name = '') {
+    void wishes?.open(name);
+  }
   import Mark from '../lib/components/Mark.svelte';
   import type { PageProps } from './$types';
   let { data }: PageProps = $props();
@@ -44,16 +49,21 @@
               </span> 首学习中{/if}
           </p>
         {/if}
-        {#if data.site?.link && /^https?:\/\//i.test(data.site.link)}
-          <a
-            class="primary mt-6"
-            target="_blank"
-            rel="external noopener noreferrer"
-            href={data.site.link}
-          >
-            {data.site.linkText || '前往直播间'} ↗
-          </a>
-        {/if}
+        <div class="flex items-center flex-wrap gap-x-6">
+          {#if data.site?.link && /^https?:\/\//i.test(data.site.link)}
+            <a
+              class="primary mt-6"
+              target="_blank"
+              rel="external noopener noreferrer"
+              href={data.site.link}
+            >
+              {data.site.linkText || '前往直播间'} ↗
+            </a>
+          {/if}
+          {#if data.site?.wishes}<button class="text-accent mt-6 min-h-11" onclick={() => openWish()}>
+              写下愿望 <span aria-hidden="true">↗</span>
+            </button>{/if}
+        </div>
         {#if !data.site}<a class="primary mt-7" data-sveltekit-reload href={resolve('/admin')}>
             初始化歌单 <span aria-hidden="true">→</span>
           </a>{/if}
@@ -77,7 +87,11 @@
           <button class="outline mt-5" onclick={() => location.reload()}>刷新歌单</button>
         </div>
       {:else if songs.length}
-        <Audience {songs} template={data.site?.template || '点歌 {歌名}'} />
+        <Audience
+          {songs}
+          wish={data.site?.wishes ? openWish : undefined}
+          template={data.site?.template || '点歌 {歌名}'}
+        />
       {:else}<p class="empty text-secondary" role="status">正在加载曲库…</p>{/if}
     </section>
   {:else}
@@ -88,6 +102,15 @@
         {data.site ? '歌单更新后，曲目将在这里显示。' : '如果你来点歌，请稍后再来。'}
       </p>
     </section>
+  {/if}
+  {#if data.site?.wishes}
+    <section
+      class="wrap flex justify-center items-center flex-wrap gap-x-6 gap-y-3 py-10 border-t border-hairline"
+    >
+      <h2>还没找到想听的那一首？</h2>
+      <button class="outline" onclick={() => openWish()}>写下愿望</button>
+    </section>
+    <WishForm bind:this={wishes} />
   {/if}
 </main>
 

@@ -15,7 +15,8 @@
   import SongTitle from './SongTitle.svelte';
   import SongSearch from './SongSearch.svelte';
   import Pager from './Pager.svelte';
-  let { songs, template }: { songs: Song[]; template: string } = $props();
+  let { songs, template, wish }: { songs: Song[]; template: string; wish?: (name: string) => void } =
+    $props();
   let query = $state('');
   let language = $state('');
   let status = $state('');
@@ -219,7 +220,12 @@
   <div class="py-20 text-center">
     <h2>没有找到匹配的曲目</h2>
     <p class="text-muted mt-2 mb-6">试试其他歌名、歌手或标签。</p>
-    <button class="outline" onclick={clear}>清除筛选</button>
+    <div class="flex flex-wrap items-center justify-center gap-4">
+      <button class="outline" onclick={clear}>清除筛选</button>
+      {#if wish}<button class="primary max-w-full break-all" onclick={() => wish?.(query.trim())}>
+          {query.trim() ? '许愿《' + query.trim() + '》' : '写下愿望'}
+        </button>{/if}
+    </div>
   </div>
 {/if}
 <dialog class="modal sheet" bind:this={filters} aria-labelledby="filter-heading">

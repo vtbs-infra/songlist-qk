@@ -2,9 +2,9 @@
 
 给直播间使用的自托管歌单。重写版基于 SvelteKit、Cloudflare Workers 和 D1，采用 Parity 7.0.0 许可。
 
-**M3 已验收，尚未发布正式版。** 管理员可以设置首页、导入导出歌单、搜索和批量维护曲目。观众可以筛选、随机选歌、复制点歌文字。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
+**M4 愿望单正在验收，尚未发布正式版。** 管理员可以设置首页、导入导出歌单、搜索和批量维护曲目。观众可以筛选、随机选歌、复制点歌文字。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
 
-[重写计划](docs/rewrite-plan.md) · [M3 上手验收](docs/benchmarks/m3-onboarding.md) · [M2 测量和试用](docs/benchmarks/m2-catalog.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [首轮冷启动实验](docs/benchmarks/m1-cold-start.md) · [M1 架构实验](docs/benchmarks/m1-architecture.md)
+[重写计划](docs/rewrite-plan.md) · [M4 愿望单验收](docs/benchmarks/m4-wishes.md) · [M3 上手验收](docs/benchmarks/m3-onboarding.md) · [M2 测量和试用](docs/benchmarks/m2-catalog.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [首轮冷启动实验](docs/benchmarks/m1-cold-start.md) · [M1 架构实验](docs/benchmarks/m1-architecture.md)
 
 ## 本地启动
 
@@ -41,6 +41,16 @@ npm run dev
 保存成功后，观众重新打开首页即可看到新版。已经打开的页面继续使用当时的版本。隐藏和删除只影响新版，曾经公开的内容可能仍在旧快照和浏览器缓存里。请勿把私密信息放在公开字段中。
 
 按 `/` 可以聚焦搜索框。随机一首只从当前结果里选可唱的歌。复制后请把文字粘贴到直播间，浏览器禁止自动复制时会弹出手动复制窗口。
+
+## 愿望单
+
+愿望单默认关闭。在后台「页面设置」中勾选「接收观众愿望」，保存后刷新公开页面。观众可从标题区、页尾或搜索无结果处打开表单。只需填写歌名，原唱、语种、留言和昵称均选填。昵称和留言仅管理员可见。每个来源 IP 每 10 分钟最多成功提交 3 条，共用网络的观众可能共用额度。
+
+在后台「愿望单」查看待处理、已接受、已拒绝和全部愿望。点击「刷新」读取最新提交。
+
+- 「接受并加入学习中」会将新歌公开为学习中。未指定语种时按歌名与原唱推断，可在曲库中修改。歌名、原唱和空版本完全匹配时直接关联，原曲目状态和公开性不变。
+- 如有相似曲目，可选择已有版本，或确认另建一首。也可以用「关联已有」搜索歌名、原唱或版本。
+- 「暂不采纳」会保留拒绝记录。删除愿望需要确认，不会删除曲目。关闭愿望单后停止接收新提交，仍可处理已有记录。
 
 ## 验证
 
