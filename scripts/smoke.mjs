@@ -304,16 +304,17 @@ await run(async ({ get, post, tables, db, versions }) => {
   const fourth = cookieFrom(await post(login));
   await db.prepare('DELETE FROM admin WHERE id=1').run();
   assert.equal((await get(sessionPath, fourth)).status, 401);
-  cookieFrom(await post({ ...setup, name: '新名字' }));
+  const recovered = cookieFrom(await post({ ...setup, name: '新名字' }));
   assert.equal(await db.prepare('SELECT name FROM site_settings').first('name'), '晨间歌单' + winner);
   console.log(
     'PASS atomic throttle, successful login, logout, revocation, expiry, reset preserves settings'
   );
   await db.prepare("UPDATE app_migrations SET checksum='changed' WHERE idx=0").run();
+  assert.equal((await post({}, recovered, '/api/admin/settings')).status, 503);
   const bad = await post(login);
   assert.equal(bad.status, 503);
   assert.equal(bad.headers.has('set-cookie'), false);
-  console.log('PASS modified migration prevents new sessions');
+  console.log('PASS modified migration prevents new sessions and business writes');
 });
 
 await run(async ({ get, db, post, versions }) => {
@@ -412,35 +413,88 @@ await run(async ({ db, post, get, versions, mutate, send }) => {
   );
 }, upgradedModules);
 
-await run(async ({ db, post, get, versions, mutate }) => {
+await run(async ({ db, post, get, versions, mutate, send }) => {
   const cookie = cookieFrom(await post(setup));
+  const settings = (await (await get(dashboard, cookie)).json()).settings;
   const song = {
-    title: '升级前',
     artist: '',
     version: '',
     language: 'zh',
     status: 'ready',
-    isPublic: true
+    isPublic: true,
+    tags: '',
+    notes: '不公开'
   };
-  const saved = await mutate(
-    { action: 'save', revision: 0, song: { ...song, tags: '', notes: '' } },
-    cookie
-  );
-  assert.equal(saved.status, 200);
-  // Roll the schema back to v1.0.0: the baseline alone, with the title index it created.
+  const save = (title, revision) =>
+    mutate({ action: 'save', revision, song: { ...song, title } }, cookie);
+  const titles = ['Z 夜曲', 'A 晚风', 'M 星光'];
+  for (const [revision, title] of titles.entries()) {
+    assert.equal((await save(title, revision)).status, 200);
+  }
+  // Restore both the v1.0.0 schema and its immutable, title-sorted snapshot.
   await db.batch([
     db.prepare('CREATE INDEX songs_title ON songs (title,id)'),
-    db.prepare('DELETE FROM app_migrations WHERE idx>=1')
+    db.prepare('DELETE FROM app_migrations WHERE idx>=1'),
+    db.prepare(`UPDATE snapshot_parts SET body=(
+      SELECT '['||group_concat(public_json,',' ORDER BY title,id)||']' FROM songs WHERE is_public=1
+    ) WHERE key='catalog' AND revision=3 AND part=0`)
   ]);
+  const head = async () => injected(await (await get('/')).text()).catalog;
+  const original = await (await get('/s/3')).text();
+  assert.deepEqual(
+    JSON.parse(original).map((row) => row[0]),
+    [...titles].sort()
+  );
+  assert.equal((await (await get(dashboard, cookie)).json()).pending, true);
+  const form = new FormData();
+  form.set('settings', JSON.stringify({ ...settings, name: '不应保存' }));
+  const batch = { job: crypto.randomUUID(), revision: 3, part: 0, songs: songsForImport(1, 1) };
+  for (const res of [
+    await save('不应写入', 3),
+    await send('/api/admin/settings', form, cookie),
+    await send('/api/admin/import', JSON.stringify(batch), cookie),
+    await post({}, cookie, '/api/admin/wishes')
+  ]) {
+    assert.equal(res.status, 409);
+    assert.match((await res.json()).message, /重新登录/);
+  }
+  assert.equal(await db.prepare('SELECT count(*) n FROM import_batches').first('n'), 0);
+  assert.equal(await db.prepare('SELECT name FROM site_settings').first('name'), setup.name);
+  assert.equal((await post({}, cookie, logout)).status, 303);
+
+  // Fail publication after the DROP. Both the index and ledger must roll back.
+  await db.prepare("INSERT INTO snapshot_parts VALUES ('catalog',4,0,'[]',0)").run();
+  assert.equal((await post(login)).status, 503);
   assert.equal(await versions(), 1);
-  cookieFrom(await post(login));
+  assert.equal((await head()).revision, 3);
+  assert.equal(
+    await db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='songs_title'").first('n'),
+    1
+  );
+  await db.prepare("DELETE FROM snapshot_parts WHERE key='catalog' AND revision=4").run();
+  const upgraded = cookieFrom(await post(login));
   assert.equal(await versions(), journal.length);
   assert.equal(
     await db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='songs_title'").first('n'),
     0
   );
-  assert.deepEqual(await (await get('/s/1')).json(), [['升级前', '', '', 'zh', 'ready', []]]);
-  console.log('PASS a v1.0.0 database drops the unused title index on login');
+  const list = await (await get('/api/admin/songs', upgraded)).json();
+  assert.deepEqual(
+    list.songs.map((s) => s.title),
+    titles
+  );
+  assert.equal(list.revision, 4);
+  assert.deepEqual(await head(), { revision: 4, format: 2, parts: 1, count: 3 });
+  assert.deepEqual(
+    await (await get('/s/4')).json(),
+    titles.map((title) => [title, '', '', 'zh', 'ready', []])
+  );
+  assert.equal(await (await get('/s/3')).text(), original);
+  cookieFrom(await post(login));
+  assert.equal((await head()).revision, 4);
+  console.log(
+    'PASS pending v1.0.0 blocks old writes, rolls back failures and republishes in entry order once'
+  );
 });
 
 await run(async ({ db, post, get, versions, mutate }) => {

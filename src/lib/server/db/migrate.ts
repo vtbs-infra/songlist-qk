@@ -1,4 +1,5 @@
 import { database } from './client';
+import { publication } from '../catalog';
 
 type Entry = { idx: number; tag: string; checksum: string };
 type Step = Entry & { statements: string[] };
@@ -30,6 +31,24 @@ export async function schemaCurrent() {
   return (await applied(database())) === steps.length;
 }
 
+// v1.0.0 published by title. Keep old URLs immutable and commit the new order with the DDL.
+async function republishInEntryOrder(db: D1Database) {
+  const revision = await db
+    .prepare("SELECT revision FROM snapshots WHERE key='public' AND parts>0")
+    .first<number>('revision');
+  if (revision === null) return [];
+  return [
+    // An in-flight v1.0.0 write may have moved the head since the read. Abort rather than reuse its URL.
+    db
+      .prepare(
+        `INSERT INTO snapshots(key,body) SELECT 'public',NULL
+        WHERE NOT EXISTS(SELECT 1 FROM snapshots WHERE key='public' AND revision=?)`
+      )
+      .bind(revision),
+    ...publication(db, revision + 1)
+  ];
+}
+
 export async function migrate() {
   const db = database();
   const exists = await db
@@ -51,7 +70,8 @@ export async function migrate() {
         db
           .prepare('INSERT INTO app_migrations(idx, tag, checksum) VALUES (?, ?, ?)')
           .bind(step.idx, step.tag, step.checksum),
-        ...step.statements.map((statement) => db.prepare(statement))
+        ...step.statements.map((statement) => db.prepare(statement)),
+        ...(step.tag === '0001_drop_songs_title' ? await republishInEntryOrder(db) : [])
       ]);
       completed++;
     } catch (error) {
