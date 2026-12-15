@@ -1,9 +1,9 @@
 name: Verify songlist
 on:
   pull_request:
-    branches: [next, main]
+    branches: [dev, main]
   push:
-    branches: [next, main]
+    branches: [dev, main]
 permissions:
   contents: read
 jobs:

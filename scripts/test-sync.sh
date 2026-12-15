@@ -23,7 +23,7 @@ test -s "$work/run"
 mkdir -p "$work/upstream/.github/workflows"
 cp "$workflow" "$work/upstream/$workflow"
 cd "$work"
-git init -q -b next upstream
+git init -q -b dev upstream
 git init -q -b main copy
 git init -q --bare remote
 cd upstream

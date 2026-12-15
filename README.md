@@ -8,7 +8,7 @@
 
 ## 本地启动
 
-使用 Node 24.22.1 和 npm。在项目根目录运行以下命令。
+重写版在 [`dev`](https://github.com/vtbs-infra/songlist-qk/tree/dev) 开发，日常 PR 请提交到 `dev`。使用 Node 24.22.1 和 npm。在项目根目录运行以下命令。
 
 ```sh
 npm ci
