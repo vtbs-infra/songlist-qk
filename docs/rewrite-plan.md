@@ -1,8 +1,8 @@
 # songlist-qk 重写执行计划
 
-2026-12-15 · M0、M1 结项 · [M0 基线](benchmarks/2026-12-14.md) · [复测](benchmarks/m0.md) · [M1 架构实验](benchmarks/m1-architecture.md) · [部署与升级](benchmarks/m1-deploy.md)
+2026-12-15 · M0、M1、M2 结项 · [M0 基线](benchmarks/2026-12-14.md) · [复测](benchmarks/m0.md) · [M1 架构实验](benchmarks/m1-architecture.md) · [部署与升级](benchmarks/m1-deploy.md)
 
-**M2 曲库与点歌进入验收。** [实现范围、云端测量与手机验证](benchmarks/m2-catalog.md)。 v1.0 采用 SvelteKit、Cloudflare Workers 和 D1。部署者在网页设置管理员密码，初始化后可自愿开启自动更新。M1 已验证空站底座和隔离升级路径。M2 已使用正式表和合成数据测量两组 5,000 首曲库，手机体验单独验收。M3 加入头像和大批量导入后复测。未发布正式版。
+**下一步是 M3 初始化向导、个性化设置和导入导出。** v1.0 采用 SvelteKit、Cloudflare Workers 和 D1。部署者在网页设置管理员密码，初始化后可自愿开启自动更新。M1 已验证空站底座和隔离升级路径。[M2 曲库与点歌](benchmarks/m2-catalog.md)已通过人工验收和两组 5,000 首曲库的云端测试。手机体验仅记录定性反馈，M3 加入头像和大批量导入后复测。未发布正式版。
 
 ## v1.0 的交付目标
 
