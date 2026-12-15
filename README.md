@@ -2,7 +2,7 @@
 
 给直播间使用的自托管歌单。重写版基于 SvelteKit、Cloudflare Workers 和 D1，采用 Parity 7.0.0 许可。
 
-**M3 正在验收，尚未发布正式版。** 管理员可以设置首页、导入导出歌单、搜索和批量维护曲目。观众可以筛选、随机选歌、复制点歌文字。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
+**M3 已验收，尚未发布正式版。** 管理员可以设置首页、导入导出歌单、搜索和批量维护曲目。观众可以筛选、随机选歌、复制点歌文字。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
 
 [重写计划](docs/rewrite-plan.md) · [M3 上手验收](docs/benchmarks/m3-onboarding.md) · [M2 测量和试用](docs/benchmarks/m2-catalog.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [首轮冷启动实验](docs/benchmarks/m1-cold-start.md) · [M1 架构实验](docs/benchmarks/m1-architecture.md)
 
