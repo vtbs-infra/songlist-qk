@@ -4,12 +4,18 @@
 
 ## 首装基线
 
-- [演练版 v1.0.0](https://github.com/zclkkk/songlist-qk-v1-rehearsal/tree/v1.0.0) 为独立提交 `a5ca60180bc9efe72b89c4c1939908b8863db7de`，使用通过验收的 M4 应用，数据库版本 9。保留运行代码、迁移、工作流、测试、许可证、[部署图解](../deploy.md)和 CSV 示例。演练副本的版本检查、调用模板、同步逻辑、CI 和相关测试都指向演练源。
-- 已核对远端 HEAD、main 与 v1.0.0 的提交一致。匿名读取包文件、调用模板、同步工作流、指南和示例均与本地一致。部署按钮返回 307 并指向 Cloudflare 控制台。该检查只覆盖入口。
+- [演练版 v1.0.0](https://github.com/zclkkk/songlist-qk-v1-rehearsal/tree/v1.0.0) 为独立提交 `a5ca60180bc9efe72b89c4c1939908b8863db7de`，使用完成技术验证的 M4 应用，数据库版本 9。保留运行代码、迁移、工作流、测试、许可证、[部署图解](../deploy.md)和 CSV 示例。演练副本的版本检查、调用模板、同步逻辑、CI 和相关测试都指向演练源。
+- 首装时已核对远端 HEAD、main 与 v1.0.0 的提交一致。匿名读取包文件、调用模板、同步工作流、指南和示例均与本地一致。部署按钮返回 307 并指向 Cloudflare 控制台。该检查只覆盖入口。
 - 演练源和本地模拟安装副本分别执行干净安装与 `npm run verify`，均通过。模拟副本按 M1 的首装结果更改包名、略去工作流，再添加短调用文件。使用文件协议运行同步逻辑，首次写回的版本与完整 SHA 正确，第二次运行无需更新。模拟副本不执行仅上游使用的工作流测试，演练源单独执行了这些测试。
 - [GitHub Actions 验证](https://github.com/zclkkk/songlist-qk-v1-rehearsal/actions/runs/49581389245)通过，已在独立源发布[演练版 Release](https://github.com/zclkkk/songlist-qk-v1-rehearsal/releases/tag/v1.0.0)。
 
-## 待人工核验
+## 2026-12-16 演练结果
+
+[浏览器实测、截图及升级记录](v1-browser.md)覆盖了 v1.0.0 → v1.0.1。本次经授权在 CLI 中部署 GitHub 已同步的副本，绑定和原密码登录验证通过。副本公开后，Workers Builds 仍返回 8000008。正式发布待验。
+
+## 独立部署者复验清单
+
+以下保留原始版本对供对照。当前演练源 main 已升级至 v1.0.1，再次从按钮安装会跳过旧版本，独立复验时需换用新的版本对。
 
 请一位未参与开发的同事从[公开指南](https://github.com/zclkkk/songlist-qk-v1-rehearsal/blob/main/docs/deploy.md)开始。仅记录是否成功、步骤、版本号和必要的错误信息，不记录密码、Cookie、令牌或数据库 ID。
 
