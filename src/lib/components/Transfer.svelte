@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { languages } from '#lib/domain/options';
   import {
     languageName,
@@ -169,7 +170,7 @@
 </script>
 
 <dialog
-  class="modal sheet"
+  class="modal"
   class:wide={step === 2}
   bind:this={dialog}
   aria-labelledby="transfer-title"
@@ -178,17 +179,24 @@
     close();
   }}
 >
-  <div class="flex justify-between items-center gap-3 mb-5">
+  <div class="modal-head">
     <div>
       <h2 id="transfer-title">{exporting ? '导出歌单' : step === 4 ? '导入完成' : '导入歌单'}</h2>
-      {#if !exporting && step !== 4}<p class="text-muted text-sm mt-1">
-          步骤 0{step} / 03&emsp;{['', '选择来源', '预览与检查', '确认导入'][step]}
+      {#if !exporting && step !== 4}<p>
+          <span class="font-mono">步骤 0{step} / 03</span>&emsp;{[
+            '',
+            '选择来源',
+            '预览与检查',
+            '确认导入'
+          ][step]}
         </p>{/if}
     </div>
-    <button class="icon-btn" aria-label="关闭" disabled={busy} onclick={close}>×</button>
+    <button class="icon-btn" aria-label="关闭" disabled={busy} onclick={close}>
+      <Icon name="close" size={16} />
+    </button>
   </div>
   {#if exporting}
-    <p>导出全部曲目，包含隐藏歌曲、标签与后台备注。请妥善保管文件。</p>
+    <p class="text-sm">导出全部曲目，包含隐藏歌曲、标签与后台备注。请妥善保管文件。</p>
   {:else if step === 1}
     <div class="flex gap-5 border-b border-hairline mb-5">
       <button
@@ -227,8 +235,8 @@
         bind:this={fileInput}
         onchange={readFile}
       />
-      <button class="outline w-full" disabled={busy} onclick={() => fileInput?.click()}>
-        {filename || '选择 UTF-8 编码的 CSV 文件'}
+      <button class="secondary w-full" disabled={busy} onclick={() => fileInput?.click()}>
+        <Icon name="upload" size={14} />{filename || '选择 UTF-8 编码的 CSV 文件'}
       </button>
     {:else}
       <label>
@@ -239,27 +247,27 @@
           placeholder="小半 - 陈粒&#10;晴天 - 周杰伦"></textarea>
       </label>
     {/if}
-    <p class="text-secondary text-sm mt-4">
+    <p class="text-secondary text-xs mt-4">
       多列用制表符或带表头的 CSV。默认列顺序为{columns.join(
         '、'
       )}。可以只填歌名。缺省语种会自动推断，未指定状态和公开性时默认为可唱、公开。
     </p>
   {:else if step === 2}
-    <div class="filters flex flex-wrap gap-4 text-sm mb-3">
+    <div class="flex flex-wrap gap-x-5 border-b border-hairline mb-4">
       <button class="tab" aria-pressed={filter === 'all'} onclick={() => changeFilter('all')}>
-        全部 {rows.length}
+        全部<span class="count">{rows.length}</span>
       </button>
       <button class="tab" aria-pressed={filter === 'errors'} onclick={() => changeFilter('errors')}>
-        无法导入 {errors.length}
+        无法导入<span class="count">{errors.length}</span>
       </button>
       <button class="tab" aria-pressed={filter === 'warnings'} onclick={() => changeFilter('warnings')}>
-        需核对 {warnings.length}
+        需核对<span class="count">{warnings.length}</span>
       </button>
     </div>
-    <p class="text-secondary text-sm">
+    <p class="text-secondary text-xs">
       重复或无效的行会跳过。相似曲目请核对后勾选。语种标有「推断」的曲目请检查，尤其是粤语和日语。
     </p>
-    <div class="mt-4 flex flex-wrap items-center gap-4 text-accent text-sm">
+    <div class="mt-3 mb-2 flex flex-wrap items-center gap-4 text-accent text-xs">
       <button
         onclick={() => {
           for (const r of rows) r.include = !r.error && !r.warning;
@@ -317,31 +325,31 @@
     {:else}<p class="py-10 text-center text-muted">没有这类曲目</p>{/each}
     <Pager {page} count={result.length} change={flip} />
   {:else if step === 3}
-    <p>
+    <p class="text-sm">
       将新增 <strong>{chosen.length}</strong> 首，跳过 {rows.length - chosen.length} 首。已有曲目保持不变。
     </p>
-    <p class="text-secondary mt-3">
+    <p class="text-secondary text-sm mt-3">
       其中 {chosen.filter((r) => r.song.isPublic).length} 首公开。全部提交成功后一次发布，请保持页面打开。
     </p>
   {:else}
-    <p>已新增 {chosen.length} 首曲目，公开歌单已更新。</p>
+    <p class="text-sm">已新增 {chosen.length} 首曲目，公开歌单已更新。</p>
   {/if}
-  {#if progress}<p class="mt-4 text-accent" role="status">{progress}</p>{/if}
+  {#if progress}<p class="mt-4 text-accent text-sm" role="status">{progress}</p>{/if}
   {#if message}<p class="mt-4" role="alert">{message}</p>{/if}
   <div class="actions flex flex-wrap justify-end gap-3 pt-4 mt-6 border-t border-hairline">
     {#if exporting || step === 1}
-      <button class="outline" disabled={busy} onclick={close}>关闭</button>
-      <button class="primary" disabled={busy || (!exporting && !source.trim())} onclick={prepare}>
+      <button class="secondary small" disabled={busy} onclick={close}>关闭</button>
+      <button class="primary small" disabled={busy || (!exporting && !source.trim())} onclick={prepare}>
         {exporting ? '下载 CSV' : '解析并预览'}
       </button>
     {:else if step === 2}
-      <button class="outline" onclick={back}>上一步</button>
-      <button class="primary" disabled={!chosen.length} onclick={() => (step = 3)}>
+      <button class="secondary small" onclick={back}>上一步</button>
+      <button class="primary small" disabled={!chosen.length} onclick={() => (step = 3)}>
         下一步 · {chosen.length} 首
       </button>
     {:else if step === 3}
       <button
-        class="outline"
+        class="secondary small"
         disabled={busy}
         onclick={() => {
           if (job) {
@@ -352,10 +360,10 @@
       >
         {job ? '重新预览' : '上一步'}
       </button>
-      <button class="primary" disabled={busy} onclick={submit}>
+      <button class="primary small" disabled={busy} onclick={submit}>
         {busy ? '正在导入…' : job ? '重试' : '确认导入'}
       </button>
-    {:else}<button class="primary" onclick={close}>完成</button>{/if}
+    {:else}<button class="primary small" onclick={close}>完成</button>{/if}
   </div>
 </dialog>
 
@@ -372,7 +380,7 @@
     padding: 12px 6px;
   }
   .issue {
-    font-size: 14px;
+    font-size: 12px;
     color: var(--accent);
   }
   .warning {
@@ -384,6 +392,10 @@
   .row label {
     text-align: center;
     gap: 2px;
+  }
+  .row select {
+    min-height: 36px;
+    font-size: 13px;
   }
   .actions {
     background: var(--bg-surface);

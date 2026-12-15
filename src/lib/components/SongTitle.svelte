@@ -6,32 +6,38 @@
 <div>
   <strong>{song.title}</strong>
   {#if song.version}<span class="version">{song.version}</span>{/if}
-  <p class="md:hidden text-secondary text-sm">{song.artist || '佚名'} · {languageName(song.language)}</p>
-  {#if song.tags.length}<p class="text-muted text-sm">{song.tags.join(' · ')}</p>{/if}
+  <p class="md:hidden artist">{song.artist || '佚名'} · {languageName(song.language)}</p>
+  {#if song.tags.length}<p class="tags">{song.tags.join(' · ')}</p>{/if}
 </div>
 
 <style>
   div {
+    min-width: 0;
     overflow-wrap: anywhere;
   }
   strong {
-    font-size: 17px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
     color: var(--text-primary);
-    font-weight: 600;
   }
   .version {
-    font-size: 13px;
-    border-left: 1px solid var(--border-input);
-    padding-left: 8px;
     margin-left: 8px;
+    padding-left: 8px;
+    border-left: 1px solid var(--border-hairline);
+    font-size: 12px;
     color: var(--text-muted);
   }
-  p {
-    margin-top: 3px;
+  .artist {
+    margin-top: 2px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--text-secondary);
   }
-  @media (max-width: 767px) {
-    strong {
-      font-size: 16px;
-    }
+  .tags {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-muted);
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import '../lib/styles/app.css';
   import Mark from '../lib/components/Mark.svelte';
+  import Icon from '../lib/components/Icon.svelte';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import type { LayoutProps } from './$types';
@@ -35,38 +36,31 @@
 <div class="shell">
   <header>
     <div class="wrap flex items-center gap-4">
-      <a class="brand" data-sveltekit-reload href={resolve('/')}><Mark small /><span>{name}</span></a>
-      {#if admin}<span class="text-muted text-sm">/&emsp;管理</span>{/if}
-      <div class="ml-auto flex items-center gap-4 shrink-0">
-        {#if admin}<a class="text-secondary text-sm" data-sveltekit-reload href={resolve('/')}>
-            公开歌单 ↗
-          </a>{/if}
-        <button type="button" class="mode" aria-label="切换明暗模式" onclick={flip}>
-          <svg
-            width="19"
-            height="19"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+      <div class="flex items-center gap-2.5 min-w-0">
+        <a class="brand" data-sveltekit-reload href={resolve('/')}><Mark small /><span>{name}</span></a>
+        {#if admin}<span class="text-xs text-muted" aria-hidden="true">/</span><span
+            class="text-xs text-secondary shrink-0"
           >
-            <path class="moon" d="M20.8 14.2A9 9 0 0 1 9.8 3.1a9.1 9.1 0 1 0 11 11.1Z" />
-            <g class="sun">
-              <circle cx="12" cy="12" r="4" /><path
-                d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
-              />
-            </g>
-          </svg>
-        </button>
+            管理
+          </span>{/if}
       </div>
+      <nav class="ml-auto flex items-center gap-2 shrink-0" aria-label="顶部导航">
+        {#if admin}<a
+            class="inline-flex items-center gap-1 px-2 py-1 text-xs text-secondary"
+            data-sveltekit-reload
+            href={resolve('/')}
+          >
+            公开歌单<Icon name="arrow-up-right" size={13} />
+          </a>{/if}
+        <button type="button" class="icon-btn mode" aria-label="切换明暗模式" onclick={flip}>
+          <Icon name="moon" size={15} class="moon" /><Icon name="sun" size={15} class="sun" />
+        </button>
+      </nav>
     </div>
   </header>
   {@render children()}
-  <footer class="wrap text-muted text-sm">
-    <span>© {new Date().getFullYear()} {name}</span>
+  <footer class="wrap text-muted text-xs">
+    <span>© <span class="font-mono">{new Date().getFullYear()}</span> {name}</span>
     {#if !admin}<a data-sveltekit-reload href={resolve('/admin')}>管理入口</a>{/if}
   </footer>
 </div>
@@ -81,14 +75,22 @@
     backdrop-filter: blur(12px);
   }
   header > div {
-    height: 62px;
+    height: 52px;
   }
   .brand {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 18px;
     min-width: 0;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.025em;
+    color: var(--text-primary);
+    transition: opacity 120ms ease;
+  }
+  .brand:hover {
+    color: var(--text-primary);
+    opacity: 0.8;
   }
   .brand span {
     white-space: nowrap;
@@ -98,42 +100,40 @@
   .brand :global(svg) {
     flex-shrink: 0;
   }
+  nav a:hover {
+    color: var(--text-primary);
+  }
   .mode {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    margin-right: -10px;
-    border-radius: 50%;
+    margin-right: -8px;
+    color: var(--text-secondary);
   }
-  .mode:hover {
-    background: var(--bg-subtle);
-  }
-  .sun,
-  :global([data-mode='dark']) .moon {
+  .mode :global(.sun),
+  :global([data-mode='dark']) .mode :global(.moon) {
     display: none;
   }
-  :global([data-mode='dark']) .sun {
+  :global([data-mode='dark']) .mode :global(.sun) {
     display: inline;
   }
   footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 18px;
+    gap: 12px;
     border-top: 1px solid var(--border-hairline);
-    padding-block: 22px;
+    padding-block: 24px;
     overflow-wrap: anywhere;
   }
   footer a {
     flex-shrink: 0;
+    transition: color 120ms ease;
+  }
+  footer a:hover {
+    color: var(--text-primary);
   }
   @media (max-width: 767px) {
     header > div {
-      height: 56px;
-    }
-    .brand {
-      font-size: 16px;
+      height: 48px;
     }
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { caller, callerPath, updateLinks } from '../domain/updates';
   import { upstream } from '../domain/releases';
 
@@ -21,17 +22,17 @@
 <section class="card mt-6" aria-labelledby="update-heading">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div>
-      <h2 id="update-heading">自动更新</h2>
+      <h3 id="update-heading">自动更新</h3>
       {#if file}
-        <p class="text-secondary mt-2">
+        <p class="card-note">
           构建时已检测到 <code>{file}</code>。请在 GitHub Actions 确认运行结果。
         </p>
       {:else}
-        <p class="text-secondary mt-2">每天检查稳定版本，自动更新歌单程序。也可以稍后在这里开启。</p>
+        <p class="card-note">每天检查稳定版本，自动更新歌单程序。也可以稍后在这里开启。</p>
       {/if}
     </div>
     <button
-      class={file || open ? 'outline' : 'primary'}
+      class={file || open ? 'secondary small' : 'primary small'}
       type="button"
       aria-expanded={open}
       aria-controls="update-guide"
@@ -81,8 +82,8 @@
         {/if}
       </p>
       {#if links}
-        <a class="primary" href={links.prefilled} target="_blank" rel="external noreferrer">
-          在 GitHub 创建更新文件 ↗
+        <a class="primary small" href={links.prefilled} target="_blank" rel="external noreferrer">
+          在 GitHub 创建更新文件<Icon name="arrow-up-right" size={14} />
         </a>
         <p>
           确认仓库为 <strong>{links.repo}</strong>，文件路径为 <code>{callerPath}</code>。检查内容后点击
@@ -102,7 +103,9 @@
           </code>，粘贴下方全部内容并提交。已有更新任务时，请先核对原文件，避免重复运行。
         </p>
         <div class="flex flex-wrap items-center gap-3">
-          <button type="button" class="outline" onclick={copy}>复制文件内容</button>
+          <button type="button" class="secondary small" onclick={copy}>
+            <Icon name="copy" size={14} />复制文件内容
+          </button>
           {#if links}<a href={links.file} target="_blank" rel="external noreferrer">
               打开空白文件 ↗
             </a>{/if}
@@ -122,6 +125,7 @@
 
 <style>
   .guide {
+    font-size: 14px;
     margin-top: 1.25rem;
     border-top: 1px solid var(--border-hairline);
     padding-top: 1.25rem;
@@ -142,7 +146,7 @@
   }
   summary {
     cursor: pointer;
-    font-weight: 600;
+    font-weight: 500;
   }
   textarea {
     width: 100%;
