@@ -116,7 +116,7 @@
 | `--accent-soft` | `#cce5d8` | `#1b3d2e` |
 | `--bg-hero` | `linear-gradient(135deg, #e7f0e9 0%, #d4e7db 100%)` | `linear-gradient(135deg, #0f1a15 0%, #152b21 100%)` |
 
-标题区纹样：[浅色](assets/hero-sage-light.svg) · [深色](assets/hero-sage-dark.svg)，`background-size: cover`，靠右居中，不平铺。页面底色叠加的渐晕：
+标题区纹样：[浅色](../../src/lib/styles/patterns/hero-sage-light.svg) · [深色](../../src/lib/styles/patterns/hero-sage-dark.svg)，`background-size: cover`，靠右居中，不平铺。页面底色叠加的渐晕：
 
 - 浅色：`radial-gradient(ellipse 46% 34% at 92% 18%, rgb(134 196 160 / 0.22), transparent 72%), radial-gradient(ellipse 42% 32% at 6% 84%, rgb(156 207 176 / 0.2), transparent 72%)`
 - 深色：`radial-gradient(ellipse 46% 34% at 92% 18%, rgb(54 148 104 / 0.16), transparent 72%), radial-gradient(ellipse 42% 32% at 6% 84%, rgb(41 118 82 / 0.14), transparent 72%)`
@@ -142,7 +142,7 @@
 | `--accent-soft` | `#cde0fb` | `#1b3159` |
 | `--bg-hero` | `linear-gradient(135deg, #e7effa 0%, #d4e4fa 100%)` | `linear-gradient(135deg, #0e1524 0%, #152544 100%)` |
 
-标题区纹样：[浅色](assets/hero-indigo-light.svg) · [深色](assets/hero-indigo-dark.svg)，`background-size: cover`，靠右居中，不平铺。页面底色叠加的渐晕：
+标题区纹样：[浅色](../../src/lib/styles/patterns/hero-indigo-light.svg) · [深色](../../src/lib/styles/patterns/hero-indigo-dark.svg)，`background-size: cover`，靠右居中，不平铺。页面底色叠加的渐晕：
 
 - 浅色：`radial-gradient(ellipse 46% 34% at 92% 16%, rgb(132 178 242 / 0.24), transparent 72%), radial-gradient(ellipse 42% 32% at 6% 84%, rgb(160 194 246 / 0.2), transparent 72%)`
 - 深色：`radial-gradient(ellipse 46% 34% at 92% 16%, rgb(68 124 224 / 0.17), transparent 72%), radial-gradient(ellipse 42% 32% at 6% 84%, rgb(48 96 184 / 0.14), transparent 72%)`
@@ -168,7 +168,7 @@
 | `--accent-soft` | `#f6d3e1` | `#4d2236` |
 | `--bg-hero` | `linear-gradient(135deg, #faecf0 0%, #f5d8e3 100%)` | `linear-gradient(135deg, #1e1118 0%, #341928 100%)` |
 
-标题区纹样：[浅色](assets/hero-plum-light.svg) · [深色](assets/hero-plum-dark.svg)，`background-size: cover`，靠右居中，不平铺。页面底色叠加的渐晕：
+标题区纹样：[浅色](../../src/lib/styles/patterns/hero-plum-light.svg) · [深色](../../src/lib/styles/patterns/hero-plum-dark.svg)，`background-size: cover`，靠右居中，不平铺。页面底色叠加的渐晕：
 
 - 浅色：`radial-gradient(ellipse 46% 34% at 92% 18%, rgb(235 156 186 / 0.24), transparent 72%), radial-gradient(ellipse 42% 32% at 6% 84%, rgb(242 184 206 / 0.22), transparent 72%)`
 - 深色：`radial-gradient(ellipse 46% 34% at 92% 18%, rgb(186 72 122 / 0.17), transparent 72%), radial-gradient(ellipse 42% 32% at 6% 84%, rgb(146 52 94 / 0.14), transparent 72%)`

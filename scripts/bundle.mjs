@@ -18,6 +18,9 @@ for (const [directory, limit] of [
     if (!/\.(m?js|html|css)$/.test(name)) continue;
     const content = readFileSync(path, 'utf8');
     assert.doesNotMatch(content, banned, name);
+    if (name.endsWith('.css')) {
+      assert.doesNotMatch(content, /url\(\s*['"]?(?:\.\.?\/)*\/?docs\//, name + ' references docs');
+    }
     if (directory === 'bundle' && !name.endsWith('.js')) continue;
     total += gzipSync(content).length;
   }

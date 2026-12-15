@@ -88,7 +88,7 @@
   --accent: #1b5e41;
   --accent-soft: #cce5d8;
   --bg-hero: linear-gradient(135deg, #e7f0e9 0%, #d4e7db 100%);
-  --pattern: url('../../../docs/design/assets/hero-sage-light.svg');
+  --pattern: url('./patterns/hero-sage-light.svg');
   --glow:
     radial-gradient(ellipse 46% 34% at 92% 18%, rgb(134 196 160 / 0.22), transparent 72%),
     radial-gradient(ellipse 42% 32% at 6% 84%, rgb(156 207 176 / 0.2), transparent 72%);
@@ -110,7 +110,7 @@
   --accent: #73dca9;
   --accent-soft: #1b3d2e;
   --bg-hero: linear-gradient(135deg, #0f1a15 0%, #152b21 100%);
-  --pattern: url('../../../docs/design/assets/hero-sage-dark.svg');
+  --pattern: url('./patterns/hero-sage-dark.svg');
   --glow:
     radial-gradient(ellipse 46% 34% at 92% 18%, rgb(54 148 104 / 0.16), transparent 72%),
     radial-gradient(ellipse 42% 32% at 6% 84%, rgb(41 118 82 / 0.14), transparent 72%);
@@ -132,7 +132,7 @@
   --accent: #1f4fa3;
   --accent-soft: #cde0fb;
   --bg-hero: linear-gradient(135deg, #e7effa 0%, #d4e4fa 100%);
-  --pattern: url('../../../docs/design/assets/hero-indigo-light.svg');
+  --pattern: url('./patterns/hero-indigo-light.svg');
   --glow:
     radial-gradient(ellipse 46% 34% at 92% 16%, rgb(132 178 242 / 0.24), transparent 72%),
     radial-gradient(ellipse 42% 32% at 6% 84%, rgb(160 194 246 / 0.2), transparent 72%);
@@ -154,7 +154,7 @@
   --accent: #85b5ff;
   --accent-soft: #1b3159;
   --bg-hero: linear-gradient(135deg, #0e1524 0%, #152544 100%);
-  --pattern: url('../../../docs/design/assets/hero-indigo-dark.svg');
+  --pattern: url('./patterns/hero-indigo-dark.svg');
   --glow:
     radial-gradient(ellipse 46% 34% at 92% 16%, rgb(68 124 224 / 0.17), transparent 72%),
     radial-gradient(ellipse 42% 32% at 6% 84%, rgb(48 96 184 / 0.14), transparent 72%);
@@ -176,7 +176,7 @@
   --accent: #9e2a5b;
   --accent-soft: #f6d3e1;
   --bg-hero: linear-gradient(135deg, #faecf0 0%, #f5d8e3 100%);
-  --pattern: url('../../../docs/design/assets/hero-plum-light.svg');
+  --pattern: url('./patterns/hero-plum-light.svg');
   --glow:
     radial-gradient(ellipse 46% 34% at 92% 18%, rgb(235 156 186 / 0.24), transparent 72%),
     radial-gradient(ellipse 42% 32% at 6% 84%, rgb(242 184 206 / 0.22), transparent 72%);
@@ -198,7 +198,7 @@
   --accent: #f597bd;
   --accent-soft: #4d2236;
   --bg-hero: linear-gradient(135deg, #1e1118 0%, #341928 100%);
-  --pattern: url('../../../docs/design/assets/hero-plum-dark.svg');
+  --pattern: url('./patterns/hero-plum-dark.svg');
   --glow:
     radial-gradient(ellipse 46% 34% at 92% 18%, rgb(186 72 122 / 0.17), transparent 72%),
     radial-gradient(ellipse 42% 32% at 6% 84%, rgb(146 52 94 / 0.14), transparent 72%);
