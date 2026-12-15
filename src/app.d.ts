@@ -1,13 +1,12 @@
-declare global {
-  namespace App {
-    interface Locals {
-      isAdmin: boolean;
-    }
-
-    interface PageData {
-      isAdmin: boolean;
-    }
-  }
+interface Window {
+  __songlist_parts?: Promise<Response>[];
 }
 
-export {};
+declare namespace App {
+  interface PageData {
+    site?: import('#lib/server/site').Site | null;
+  }
+  interface Locals {
+    expiresAt?: number;
+  }
+}

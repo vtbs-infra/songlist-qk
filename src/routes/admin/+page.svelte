@@ -1,93 +1,119 @@
 <script lang="ts">
-  import AddSongPanel from '$lib/components/admin/AddSongPanel.svelte';
-  import NeteaseImportModal from '$lib/components/admin/NeteaseImportModal.svelte';
-  import OverviewCard from '$lib/components/admin/OverviewCard.svelte';
-  import RequestListCard from '$lib/components/admin/RequestListCard.svelte';
-  import SettingsModal from '$lib/components/admin/SettingsModal.svelte';
-  import SongListCard from '$lib/components/admin/SongListCard.svelte';
-  import { hasAdminMessage, hasImportPreview, hasToastableError, startsOnNeteasePanel } from '$lib/admin/result';
-  import { Tabs } from 'bits-ui';
-  import { onMount, untrack } from 'svelte';
-  import { toast } from 'svelte-sonner';
+  import { deriveCredential } from '#lib/domain/password';
+  import Mark from '../../lib/components/Mark.svelte';
+  import type { PageProps } from './$types';
+  let { data }: PageProps = $props();
+  let busy = $state(false);
+  let message = $state('');
+  let password: HTMLInputElement;
+  let confirm = $state<HTMLInputElement>();
 
-  import type { PageData } from './$types';
-
-  let { data, form }: { data: PageData; form?: import('$lib/admin/result').AdminActionResult | null } = $props();
-  let importModalDismissed = $state(true);
-  let settingsModalOpen = $state(false);
-  let activeTab = $state('songs');
-  let syncedHashTab = 'songs';
-  let addPanelActive = $state(untrack(() => (startsOnNeteasePanel(form) ? 'netease' : 'manual')));
-
-  const settingsError = $derived(form?.kind === 'profile-error' ? form.adminError : undefined);
-  const importError = $derived(form?.kind === 'preview-import-error' ? form.adminError : undefined);
-
-  onMount(() => {
-    if (window.location.hash === '#requests') {
-      activeTab = 'requests';
-      syncedHashTab = 'requests';
+  async function submit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
+    event.preventDefault();
+    const node = event.currentTarget;
+    if (busy) return;
+    if (confirm && password.value !== confirm.value) {
+      message = '两次输入的密码不一致';
+      confirm.focus();
+      return;
     }
-  });
-
-  $effect(() => {
-    if (hasAdminMessage(form)) toast.success(form.adminMessage);
-    if (hasToastableError(form)) toast.error(form.adminError);
-  });
-
-  $effect(() => {
-    if (form?.kind === 'profile-error') {
-      settingsModalOpen = true;
+    if (data.setup && password.value.trim().length < 12) {
+      message = '密码至少需要 12 个字符，首尾空格不计入长度';
+      password.focus();
+      return;
     }
-  });
-
-  $effect(() => {
-    if (hasImportPreview(form)) {
-      importModalDismissed = false;
+    busy = true;
+    message = '';
+    try {
+      const body = new FormData(node);
+      body.set('credential', await deriveCredential(password.value, data.salt));
+      password.value = '';
+      if (confirm) confirm.value = '';
+      const response = await fetch('/api/admin/auth', { method: 'POST', body });
+      if (response.status === 204) {
+        location.replace(data.setup && !data.site ? '/admin/dashboard?welcome=1' : '/admin/dashboard');
+        return;
+      }
+      message = ((await response.json()) as { message?: string }).message || '登录失败，请刷新后重试。';
+      busy = false;
+    } catch {
+      busy = false;
+      message = '无法完成验证，请检查网络和浏览器是否支持 HTTPS 与 Web Crypto。';
     }
-  });
-
-  $effect(() => {
-    if (activeTab !== syncedHashTab) {
-      syncedHashTab = activeTab;
-      window.history.replaceState(null, '', `#${activeTab}`);
-    }
-  });
+  }
 </script>
 
 <svelte:head>
-  <title>后台管理 | QingKong Songlist</title>
+  <title>{data.setup ? '初始化歌单' : '进入管理后台'} · {data.site?.name || 'songlist-qk'}</title>
+  <meta name="robots" content="noindex" />
 </svelte:head>
+<main class="grow grid place-items-center px-5 py-12">
+  <section>
+    <Mark small />
+    {#if data.setup && !data.site}<span class="font-mono text-accent text-sm mt-4 block">
+        01 / 03
+      </span>{/if}
+    <h1>{data.setup ? (data.site ? '重设管理密码' : '初始化歌单') : '进入管理后台'}</h1>
+    <p class="text-secondary mt-3">
+      {data.setup ? '请妥善保管密码，今后管理歌单时需要使用。' : '仅限管理员。请使用设置的密码登录。'}
+    </p>
+    <noscript>请启用 JavaScript 后再登录。</noscript>
+    <form method="POST" onsubmit={submit} class="grid gap-5 mt-8">
+      <input type="hidden" name="action" value={data.setup ? 'setup' : 'login'} />
+      <input type="hidden" name="salt" value={data.salt} />
+      {#if data.setup}
+        <label>
+          站名<input
+            name="name"
+            value={data.site?.name || ''}
+            readonly={!!data.site}
+            maxlength="256"
+            required
+            placeholder="给歌单取个名字"
+            autocomplete="organization"
+          />
+        </label>
+      {/if}
+      <label>
+        管理员密码
+        <input
+          type="password"
+          bind:this={password}
+          required
+          minlength={data.setup ? 12 : 1}
+          maxlength="256"
+          placeholder={data.setup ? '至少 12 个字符' : '输入管理密码'}
+          autocomplete={data.setup ? 'new-password' : 'current-password'}
+        />
+      </label>
+      {#if data.setup}
+        <label>
+          确认密码<input
+            type="password"
+            bind:this={confirm}
+            required
+            maxlength="256"
+            placeholder="再输入一次"
+            autocomplete="new-password"
+          />
+        </label>
+      {/if}
+      {#if message}<p role="alert">{message}</p>{/if}
+      <button class="primary mt-1" disabled={busy}>
+        {busy ? '正在验证…' : data.setup ? (data.site ? '重设密码' : '下一步 · 选择样式') : '登录'}
+      </button>
+    </form>
+  </section>
+</main>
 
-<div class="space-y-6">
-  <OverviewCard overview={data.dashboard.overview} onOpenSettings={() => (settingsModalOpen = true)} />
-
-  <Tabs.Root bind:value={activeTab} class="space-y-5">
-    <Tabs.List class="admin-tabs-list inline-flex">
-      <Tabs.Trigger value="songs" class="admin-tab-trigger">
-        歌曲 <span class="admin-tab-count">{data.dashboard.songs.length}</span>
-      </Tabs.Trigger>
-      <Tabs.Trigger value="requests" class="admin-tab-trigger">
-        愿望单 <span class="admin-tab-count">{data.dashboard.requests.length}</span>
-      </Tabs.Trigger>
-    </Tabs.List>
-
-    <Tabs.Content value="songs" class="grid items-start gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-      <AddSongPanel bind:active={addPanelActive} {form} />
-      <SongListCard songs={data.dashboard.songs} />
-    </Tabs.Content>
-
-    <Tabs.Content value="requests">
-      <RequestListCard requests={data.dashboard.requests} />
-    </Tabs.Content>
-  </Tabs.Root>
-</div>
-
-<SettingsModal settings={data.dashboard.settings} adminError={settingsError} bind:open={settingsModalOpen} />
-
-{#if hasImportPreview(form) && !importModalDismissed}
-  <NeteaseImportModal
-    preview={form.importPreview}
-    adminError={importError}
-    onClose={() => (importModalDismissed = true)}
-  />
-{/if}
+<style>
+  section {
+    width: min(100%, 420px);
+    padding-block: 36px;
+    border-block: 1px solid var(--border-hairline);
+  }
+  h1 {
+    font-size: 30px;
+    margin-top: 18px;
+  }
+</style>

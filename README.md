@@ -1,69 +1,46 @@
-# QingKong Songlist
+# songlist-qk
 
-SvelteKit + Supabase 搭建的单主播歌单站。观众查歌、筛选、提交愿望单；主播后台管理曲库、导入网易云歌曲、处理请求。
+给单个主播使用的歌单网站。观众在手机上查歌、筛选、复制点歌文字，也可以提交想听的歌。主播在后台维护曲库、导入导出歌单、处理观众的愿望。
 
-前台 `/` · 后台登录 `/admin/login` · 后台 `/admin`
+站点运行在 Cloudflare Workers 免费版和 D1 数据库上，不需要服务器，也不需要绑定支付方式。从部署到日常维护都在浏览器里完成，不用写代码，也不用执行命令。
 
-## 快速开始
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/vtbs-infra/songlist-qk)
 
-```bash
-npm install
-cp .env.example .env   # 填入下方环境变量
-# 在 Supabase SQL Editor 执行 supabase/schema.sql
-npm run dev
-```
+**部署前请先阅读[部署指南](docs/deploy.md)。** 第一个打开后台并完成初始化的人会成为管理员。部署成功后请立即初始化，再把网址分享出去。
 
-要求 Node 20.19+ 或 22.12+（Vite 8）。
+## 功能
 
-## 环境变量
+**观众**
 
-| 变量                              | 说明                                                     |
-| --------------------------------- | -------------------------------------------------------- |
-| `PUBLIC_SUPABASE_URL`             | Supabase 项目 URL                                        |
-| `PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key，格式为 `sb_publishable_...`             |
-| `SUPABASE_SECRET_KEY`             | Secret key，格式为 `sb_secret_...`，仅服务端使用         |
-| `AUTH_SECRET`                     | 用于签名 admin session cookie 的随机串，建议至少 32 字节 |
+- 按歌名、原唱、版本和标签搜索，按语种、演唱状态和标签筛选
+- 一键复制点歌文字，格式由主播设定
+- 从当前结果里随机挑一首可唱的歌
+- 主播开启愿望单后，提交想听的歌
+- 切换深浅色
 
-生成 `AUTH_SECRET` 示例：
+**主播**
 
-```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-```
+- 在网页上设置站名和管理员密码，不用改任何配置
+- 五套主题，可调标题字体、圆角、默认明暗、头像、公告、直播间链接和点歌模板
+- 逐首添加，或从表格粘贴、上传 CSV 批量导入，随时导出 CSV 备份
+- 演唱状态（可唱、学习中、暂停演唱）和是否公开分开设置，同一首歌可以收录多个版本
+- 批量修改公开性、演唱状态和标签，或批量删除
+- 处理愿望：加入曲库、关联已有曲目，或暂不采纳
+- 自动更新（可选）：每天检查新版本，有更新时自动部署到你的站点
 
-把输出结果填入本地 `.env` 和部署平台环境变量即可。
+## 文档
 
-管理员登录走 Supabase Auth。**任何能在 Supabase 登录的账号都能进后台**，请只在 Auth 中创建受信任的账号。
+- [部署指南](docs/deploy.md)：从部署到第一次点歌、绑定域名和开启自动更新
+- [使用说明](docs/usage.md)：页面设置、维护曲库、导入导出、愿望单、找回密码
+- [开发文档](docs/development.md)：本地开发、架构约束、迁移和发布流程
 
-## 脚本
+## 使用须知
 
-| 命令                   | 作用                                       |
-| ---------------------- | ------------------------------------------ |
-| `npm run dev`          | 启动开发服务器                             |
-| `npm run build`        | 生产构建                                   |
-| `npm run preview`      | 预览生产构建                               |
-| `npm run check`        | 类型 + Svelte 检查                         |
-| `npm run db:types`     | 从 `.env` 对应 Supabase 项目生成数据库类型 |
-| `npm run format`       | Prettier 格式化整个仓库                    |
-| `npm run format:check` | 只检查格式不写入                           |
+- **免费额度。** Workers 免费版每个账号每天可处理 10 万次请求，账号下所有 Worker 共用，UTC 0 点重置。脚本、样式和字体不计入。一位新观众打开歌单通常计 2–4 次，曲库较大时会多几次；曲库没有更新时，回访只计 1 次。D1 另有每日读写额度。
+- **中国大陆访问。** 默认的 `workers.dev` 网址在中国大陆可能无法打开，面向大陆观众需要绑定自定义域名。
+- **公开范围。** 公开曲目、站点设置和头像任何人都能看到。隐藏曲目、备注，以及愿望里的昵称和留言只有管理员能看到。
+- **旧版。** 基于 Supabase 的旧版保留在 [archive 分支](https://github.com/vtbs-infra/songlist-qk/tree/archive)，不提供数据迁移。
 
-提交时 husky pre-commit 会自动跑 `lint-staged`，对 staged 文件执行 `prettier --write`。`npm install` 会自动激活 hook。
+## 许可
 
-首次生成数据库类型前，先执行 `npx supabase login` 登录 Supabase CLI。之后 `npm run db:types` 会从 `.env` 的 `PUBLIC_SUPABASE_URL` 自动提取 project ref，并更新 `src/lib/server/database.types.ts`。
-
-## 部署
-
-使用 `@sveltejs/adapter-auto`，Vercel / Netlify / Cloudflare Pages 等均可。部署前：
-
-- 托管平台配置全部环境变量
-- 在生产 Supabase 执行 `supabase/schema.sql`
-- 在 Supabase Auth 中至少创建一个管理员账号
-
-## 技术栈
-
-SvelteKit 2 · Svelte 5 · Vite 8 · Tailwind CSS 4 · Supabase · Zod 4 · `@neteasecloudmusicapienhanced/api`
-
-## 许可证
-
-本项目采用 `Parity Public License 7.0.0` 授权，详见根目录 `LICENSE`。
-
-如果你使用本软件开发、运行或分析其他软件，则相关软件也需要按照协议要求开放共享。
+[Parity 7.0.0](LICENSE)

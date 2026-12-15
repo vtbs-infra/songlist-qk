@@ -3,27 +3,60 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f7f8f8" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#f6f0e4" />
+    <!--songlist-site-->
+    %sveltekit.head%
     <script>
       (() => {
-        const themeColorMeta = document.querySelector('meta[name="theme-color"]');
-        const applyTheme = (isDark) => {
-          document.documentElement.classList.toggle('dark', isDark);
-          themeColorMeta?.setAttribute('content', isDark ? '#090b10' : '#f7f8f8');
-        };
-
-        try {
-          const theme = localStorage.getItem('theme');
-          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          applyTheme(theme === 'dark' || (!theme && prefersDark));
-        } catch {
-          // Keep the server-rendered light theme if browser storage is unavailable.
+        const root = document.documentElement;
+        const scheme = matchMedia('(prefers-color-scheme: dark)');
+        const data = document.getElementById('songlist-site')?.textContent;
+        const site = data && JSON.parse(data);
+        const catalog = site?.catalog;
+        if (
+          typeof fetch === 'function' &&
+          catalog?.format === 2 &&
+          catalog.count > 0 &&
+          catalog.revision > 0 &&
+          catalog.parts > 0
+        ) {
+          globalThis.__songlist_parts = Array.from({ length: Math.min(catalog.parts, 2) }, (_, i) => {
+            const pending = fetch('/s/' + catalog.revision + (i ? '/' + i : ''));
+            pending.catch(() => {});
+            return pending;
+          });
         }
+        function apply() {
+          let override;
+          try {
+            override = localStorage.getItem('songlist-mode');
+          } catch {}
+          const [theme, mode, corners, font] = site
+            ? [site.theme, site.mode, site.corners, site.font]
+            : (document.querySelector('meta[name="site-style"]')?.content || '').split(' ');
+          const choice = override === 'light' || override === 'dark' ? override : mode;
+          root.dataset.theme = theme || 'vermilion';
+          root.dataset.corners = corners || 'balanced';
+          root.dataset.font = font || 'serif';
+          root.dataset.mode =
+            choice === 'dark' || (choice !== 'light' && scheme.matches) ? 'dark' : 'light';
+          const color = getComputedStyle(root).getPropertyValue('--bg-canvas').trim();
+          if (color) document.querySelector('meta[name="theme-color"]').content = color;
+        }
+        apply();
+        scheme.addEventListener('change', apply);
+        addEventListener('storage', apply);
+        addEventListener('songlist-style', apply);
+        addEventListener('DOMContentLoaded', apply, { once: true });
       })();
     </script>
-    %sveltekit.head%
   </head>
-  <body data-sveltekit-preload-data="hover">
+  <body>
     <div style="display: contents">%sveltekit.body%</div>
+    <div class="boot" role="status">
+      正在加载歌单…
+      <noscript>请启用 JavaScript 后查看歌单。</noscript>
+    </div>
   </body>
 </html>

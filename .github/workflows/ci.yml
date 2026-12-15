@@ -1,0 +1,29 @@
+name: Verify songlist
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'vtbs-infra/songlist-qk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Enforce append-only SQL migrations
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git diff --exit-code --diff-filter=DMRT "$BASE_SHA...HEAD" -- 'migrations/*.sql' 'migrations/meta/*_snapshot.json'
+      - run: npm ci
+      - run: npm run verify

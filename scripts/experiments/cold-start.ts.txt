@@ -1,0 +1,16 @@
+// Test copies only. Keep this wrapper out of the production entry point.
+import type { Handle as ProbeHandle } from '@sveltejs/kit/hooks';
+let instance: string | undefined;
+let requests = 0;
+export const handle: ProbeHandle = async (input) => {
+  if (input.event.request.method !== 'GET') return new Response(null, { status: 405 });
+  instance ??= crypto.randomUUID();
+  const index = ++requests;
+  const result = await application(input);
+  const response = new Response(result.body, result);
+  response.headers.set('X-Experiment', 'EXPERIMENT');
+  response.headers.set('X-Instance', instance);
+  response.headers.set('X-Request-Index', String(index));
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+};

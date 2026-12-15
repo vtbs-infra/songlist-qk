@@ -1,5 +1,5 @@
-.svelte-kit
-build
-dist
-node_modules
-package-lock.json
+.local-tools/
+.svelte-kit/
+.cloudflare/
+migrations/
+docs/
