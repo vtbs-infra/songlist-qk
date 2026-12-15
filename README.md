@@ -58,7 +58,7 @@ npm run dev
 npm run verify
 ```
 
-在 Linux 环境下运行，需要 Git、Bash 和本机回环端口。包含类型、ESLint、Prettier、Vitest、部署脚本单测、本地 Git 同步、构建、Miniflare 集成、包体检查和部署预检。无需 Cloudflare 或 GitHub 凭据。CI 只在上游执行。单独使用 `npm run format` 格式化代码。
+在 Linux 环境下运行，需要 Git、Bash 和本机回环端口。包含类型、ESLint、Prettier、Vitest、本地 Git 同步、构建、Miniflare 集成、包体检查和部署预检。无需 Cloudflare 或 GitHub 凭据。CI 只在上游执行。单独使用 `npm run format` 格式化代码。
 
 - `npm run db:generate -- --name=名称` 根据 Drizzle 定义追加迁移。旧 SQL 和快照文件不可修改。构建时预计算 SQL 摘要和语句列表，运行时通过 `app_migrations` 校验顺序和摘要。新增迁移后重启本地开发服务器。
 - 访问前台不会建表。首次初始化和正确密码登录执行待处理的迁移。已有会话遇到待升级提示时，请退出后重新登录。一次 D1 batch 提交一个版本的 SQL 和版本记录，失败后可修复并重试。
@@ -68,6 +68,6 @@ npm run verify
 
 ## 部署状态
 
-目标是部署按钮使用默认 `npx cf build` 和 `npx cf deploy --prebuilt`。新站不用填写资源 ID。部署按钮首装后即可使用。自动更新由部署者自愿开启，在后台「自动更新与登录」中按引导向自己的仓库提交一次[调用文件](ops/update.yml)，以后由上游维护同步逻辑。**尚未发布正式标签，请勿把开发分支用于生产环境。** [部署与同步说明](ops/README.md) 记录了版本基线、更新处理和 M0 兼容脚本的保留条件。
+目标是部署按钮使用默认 `npx cf build` 和 `npx cf deploy --prebuilt`。新站不用填写资源 ID。部署按钮首装后即可使用。自动更新由部署者自愿开启，在后台「自动更新与登录」中按引导向自己的仓库提交一次[调用文件](ops/update.yml)，以后由上游维护同步逻辑。**尚未发布正式标签，请勿把开发分支用于生产环境。** [部署与同步说明](ops/README.md) 记录了版本基线与更新处理规则。
 
 M0 的[性能基线](docs/benchmarks/2026-12-14.md)与[验收记录](docs/benchmarks/m0.md)保留供对照。M1 已从应用移除压测、写测试表和 Secret 登录的路由。

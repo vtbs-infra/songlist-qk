@@ -40,22 +40,17 @@ test('only ready songs can be drawn or copied and substitutions are literal', ()
   expect(pickSong([song, { ...song, title: 'Another' }], song)?.title).toBe('Another');
   expect(tagCounts([song, learning])).toEqual(['民谣', 'Live House']);
 });
-test('pin the version across parts and reject missing songs', async () => {
+test('pin the version across compact parts and reject invalid or incomplete snapshots', async () => {
+  const tuple = (s: Song) => [s.title, s.artist, s.version, s.language, s.status, s.tags];
   const paths: string[] = [];
   const fetcher: typeof fetch = async (path) => {
     paths.push(String(path));
-    return Response.json([String(path).endsWith('/1') ? paused : song]);
+    return Response.json([tuple(String(path).endsWith('/1') ? paused : song)]);
   };
-  const manifest = { revision: 12, format: 1, parts: 2, count: 2 };
+  const manifest = { revision: 12, format: 2, parts: 2, count: 2 };
   expect(await download(manifest, fetcher)).toEqual([song, paused]);
   expect(paths).toEqual(['/s/12', '/s/12/1']);
+  await expect(download({ ...manifest, format: 1 }, fetcher)).rejects.toThrow();
   await expect(download({ ...manifest, count: 3 }, fetcher)).rejects.toThrow();
   await expect(download(manifest, async () => new Response(null, { status: 404 }))).rejects.toThrow();
-});
-
-test('decode compact fields from format 2', async () => {
-  const output = await download({ revision: 1, format: 2, parts: 1, count: 1 }, async () =>
-    Response.json([[song.title, song.artist, song.version, song.language, song.status, song.tags]])
-  );
-  expect(output).toEqual([song]);
 });

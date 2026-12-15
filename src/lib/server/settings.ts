@@ -71,7 +71,7 @@ export async function saveSettings(input: Settings, file: FormDataEntryValue | n
       ),
     db.prepare(refreshState),
     db.prepare(
-      'DELETE FROM media WHERE length(name)=64 AND name IS NOT (SELECT avatar FROM site_settings WHERE id=1) AND created_at<unixepoch()-3600'
+      'DELETE FROM media WHERE name IS NOT (SELECT avatar FROM site_settings WHERE id=1) AND created_at<unixepoch()-3600'
     )
   );
   await db.batch(statements);

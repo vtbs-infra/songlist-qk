@@ -6,6 +6,7 @@ type Step = Entry & { statements: string[] };
 // Vite generates this literal once per build. D1 is still verified on every migration.
 declare const __SONGLIST_MIGRATIONS__: Step[];
 const steps = __SONGLIST_MIGRATIONS__;
+export const schemaVersion = steps.length;
 
 async function applied(db: D1Database) {
   const { results } = await db

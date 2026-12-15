@@ -29,7 +29,10 @@ export async function claim(name: string, salt: string, credential: string) {
       db
         .prepare('INSERT INTO admin(id,salt,verifier,created_at) VALUES (1,?,?,?)')
         .bind(salt, verifier, now()),
-      db.prepare('INSERT INTO site_settings(id,name) VALUES (1,?) ON CONFLICT(id) DO NOTHING').bind(name)
+      db
+        .prepare('INSERT INTO site_settings(id,name) VALUES (1,?) ON CONFLICT(id) DO NOTHING')
+        .bind(name),
+      db.prepare(initializeState)
     ]);
     return true;
   } catch (err) {
@@ -71,7 +74,6 @@ export async function signIn(cookies: Cookies, owner: string, limitKey?: string)
   const token = randomBytes(32).toString('hex');
   const db = database();
   await db.batch([
-    db.prepare(initializeState),
     db.prepare('DELETE FROM sessions WHERE expires_at<=?').bind(time),
     db.prepare('DELETE FROM rate_limits WHERE reset_at<=? OR key=?').bind(time, limitKey ?? ''),
     db

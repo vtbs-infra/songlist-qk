@@ -42,13 +42,11 @@ export async function publicState() {
     const state = await database()
       .prepare("SELECT body FROM snapshots WHERE key='public'")
       .first<string>('body');
-    if (state) return state;
+    return state ?? 'null';
   } catch (error) {
     if (!missingTable(error, 'snapshots')) throw error;
     return 'null';
   }
-  // M1 sites remain readable until an administrator signs in.
-  return JSON.stringify(await publicSite());
 }
 
 export const refreshState = `UPDATE snapshots SET body=(SELECT ${encodeState} FROM site_settings CROSS JOIN

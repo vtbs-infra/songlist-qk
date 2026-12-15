@@ -71,14 +71,13 @@ export function pickSong(songs: Song[], previous?: Song) {
 
 export async function download(manifest: Manifest, request: typeof fetch): Promise<Song[]> {
   const { format, revision, parts, count } = manifest;
-  if ((format !== 1 && format !== 2) || parts < 1 || revision < 1) throw new Error('快照格式无效');
+  if (format !== 2 || parts < 1 || revision < 1) throw new Error('快照格式无效');
   const chunks = await Promise.all(
     Array.from({ length: parts }, async (_, i) => {
       const result = await request('/s/' + revision + (i ? '/' + i : ''));
       if (!result.ok) throw new Error('快照暂不可用');
       const songs: unknown = await result.json();
       if (!Array.isArray(songs)) throw new Error('分片无效');
-      if (format === 1) return songs as Song[];
       return songs.map(
         ([title, artist, version, language, status, tags]: [
           string,

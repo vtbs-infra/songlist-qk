@@ -16,9 +16,15 @@
   const catalog = $derived(data.site?.catalog);
   const learning = $derived(songs.filter((s) => s.status === 'learning').length);
   onMount(async () => {
+    const prefetched = window.__songlist_parts;
+    delete window.__songlist_parts;
     if (!catalog?.count) return;
     try {
-      songs = await download(catalog, fetch);
+      songs = await download(catalog, (input, init) => {
+        const index =
+          input === '/s/' + catalog.revision ? 0 : input === '/s/' + catalog.revision + '/1' ? 1 : -1;
+        return prefetched?.[index] ?? fetch(input, init);
+      });
     } catch {
       failed = true;
       return;

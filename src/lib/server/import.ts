@@ -1,5 +1,5 @@
 import { database } from './db/client';
-import { InvalidSong, publication, tagsSql } from './catalog';
+import { InvalidSong, publication } from './catalog';
 import { validateDraft, strictKey, looseKey, searchKey, type Draft } from '#lib/domain/catalog';
 
 type Upload = { job: string; revision: number } & (
@@ -110,14 +110,6 @@ export async function upload(data: Upload) {
         ),
       db
         .prepare(
-          `INSERT INTO songs(id,title,artist,version,language,status,is_public,notes,dedupe_key,loose_key,search_key,created_at,updated_at)
-       SELECT substr(b.job,1,28)||printf('%04x%04x',b.part,r.key),
-       r.value->>0,r.value->>1,r.value->>2,r.value->>3,r.value->>4,r.value->>5,r.value->>6,r.value->>7,r.value->>8,r.value->>9,
-       unixepoch(),unixepoch() FROM ${staged} WHERE ${active}`
-        )
-        .bind(job),
-      db
-        .prepare(
           `INSERT OR IGNORE INTO tags(key,name)
        SELECT t.value->>'key',t.value->>'name' FROM ${staged},json_each(r.value,'$[10]') t
        WHERE ${active} ORDER BY b.part,r.key,t.key`
@@ -125,15 +117,21 @@ export async function upload(data: Upload) {
         .bind(job),
       db
         .prepare(
-          `INSERT INTO song_tags(song_id,tag_key)
-       SELECT substr(b.job,1,28)||printf('%04x%04x',b.part,r.key),t.value->>'key'
-       FROM ${staged},json_each(r.value,'$[10]') t WHERE ${active}`
+          `INSERT INTO songs(id,title,artist,version,language,status,is_public,notes,dedupe_key,loose_key,search_key,public_json,created_at,updated_at)
+       SELECT substr(b.job,1,28)||printf('%04x%04x',b.part,r.key),
+       r.value->>0,r.value->>1,r.value->>2,r.value->>3,r.value->>4,r.value->>5,r.value->>6,r.value->>7,r.value->>8,r.value->>9,
+       json_array(r.value->>0,r.value->>1,r.value->>2,r.value->>3,r.value->>4,json((
+         SELECT json_group_array(tk.name ORDER BY tk.key)
+         FROM json_each(r.value,'$[10]') jt JOIN tags tk ON tk.key=jt.value->>'key'
+       ))),
+       unixepoch(),unixepoch() FROM ${staged} WHERE ${active}`
         )
         .bind(job),
       db
         .prepare(
-          `UPDATE songs AS s SET public_json=json_array(title,artist,version,language,status,json(${tagsSql}))
-       WHERE id IN (SELECT substr(b.job,1,28)||printf('%04x%04x',b.part,r.key) FROM ${staged} WHERE ${active})`
+          `INSERT INTO song_tags(song_id,tag_key)
+       SELECT substr(b.job,1,28)||printf('%04x%04x',b.part,r.key),t.value->>'key'
+       FROM ${staged},json_each(r.value,'$[10]') t WHERE ${active}`
         )
         .bind(job),
       ...publication(db, next),

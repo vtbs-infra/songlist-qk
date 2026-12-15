@@ -1,1 +1,0 @@
-ALTER TABLE `snapshots` ADD `parts` integer DEFAULT 1 NOT NULL;

@@ -6,8 +6,8 @@ export const snapshots = sqliteTable('snapshots', {
   key: text('key').primaryKey(),
   body: text('body').notNull(),
   revision: integer('revision').notNull().default(0),
-  parts: integer('parts').notNull().default(1),
-  format: integer('format').notNull().default(1),
+  parts: integer('parts').notNull().default(0),
+  format: integer('format').notNull().default(2),
   updatedAt: integer('updated_at').notNull().default(0)
 });
 
@@ -53,6 +53,7 @@ export const songs = sqliteTable(
   },
   (t) => [
     index('songs_title').on(t.title, t.id),
+    index('songs_loose').on(t.looseKey),
     check(
       'valid_song',
       sql`language IN ('zh','yue','ja','en','ko','other') AND status IN ('ready','learning','paused') AND is_public IN (0,1)`
@@ -95,6 +96,7 @@ export const requests = sqliteTable(
   },
   (t) => [
     index('requests_inbox').on(t.status, t.createdAt),
+    index('requests_created').on(t.createdAt),
     index('requests_song').on(t.songId),
     check(
       'valid_request',

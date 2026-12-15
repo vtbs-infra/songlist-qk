@@ -23,8 +23,32 @@ const modules = Object.fromEntries(
 );
 const password = crypto.randomUUID();
 const journal = JSON.parse(readFileSync('migrations/meta/_journal.json', 'utf8')).entries;
+const nextSql = 'CREATE INDEX songs_upgrade_probe ON songs (updated_at);';
+const nextStep = {
+  idx: journal.length,
+  tag: '0001_upgrade_rehearsal',
+  checksum: createHash('sha256').update(nextSql).digest('hex'),
+  statements: [nextSql]
+};
+let injectedStep = false;
+const upgradedModules = Object.fromEntries(
+  Object.entries(modules).map(([name, mod]) => {
+    if (!mod.contents.includes('"0000_init"')) return [name, mod];
+    const marker = 'var schemaVersion = steps.length;';
+    assert.ok(mod.contents.includes(marker));
+    injectedStep = true;
+    return [
+      name,
+      {
+        ...mod,
+        contents: mod.contents.replace(marker, `steps.push(${JSON.stringify(nextStep)});\n${marker}`)
+      }
+    ];
+  })
+);
+assert.ok(injectedStep);
 const origin = 'https://songlist.invalid';
-async function run(test) {
+async function run(test, activeModules = modules) {
   const mf = new Miniflare({
     cf: false,
     enableDevRegistry: false,
@@ -35,7 +59,11 @@ async function run(test) {
           name: config.name,
           compatibilityDate: config.compatibilityDate,
           compatibilityFlags: config.compatibilityFlags,
-          manifest: { mainModule: config.manifest.mainModule, modulesRoot: bundle, modules },
+          manifest: {
+            mainModule: config.manifest.mainModule,
+            modulesRoot: bundle,
+            modules: activeModules
+          },
           assets: { ...config.assets, directory: join(root, 'assets'), hasUserWorker: true },
           env: { DB: { type: 'd1', id: 'test' }, ASSETS: config.env.ASSETS }
         }
@@ -108,13 +136,13 @@ function injected(html) {
 }
 
 // Exercise the built head script before hydration, without a browser or a real storage area.
-function firstStyle(html, override) {
+function firstStyle(html, override, prefetched) {
   const script = html.match(/<script>\s*(\(\(\) => \{[\s\S]*?)<\/script>/)?.[1];
   assert.ok(script && script.includes('songlist-mode'));
   const dataset = {};
   const settings = { textContent: JSON.stringify(injected(html)) };
   const color = {};
-  runInNewContext(script, {
+  const sandbox = {
     document: {
       documentElement: { dataset },
       getElementById: (id) => (id === 'songlist-site' ? settings : null),
@@ -129,7 +157,14 @@ function firstStyle(html, override) {
     matchMedia: () => ({ matches: false, addEventListener() {} }),
     addEventListener() {},
     getComputedStyle: () => ({ getPropertyValue: () => dataset.theme + '-' + dataset.mode })
-  });
+  };
+  if (prefetched) {
+    sandbox.fetch = (url) => {
+      prefetched.push(url);
+      return Promise.reject(new Error('offline'));
+    };
+  }
+  runInNewContext(script, sandbox);
   assert.equal(color.content, dataset.theme + '-' + dataset.mode);
   return dataset;
 }
@@ -159,13 +194,11 @@ await run(async ({ get, post, tables, db, versions }) => {
   assert.equal(await (await get('/?test=1')).text(), home);
   assert.equal((await post({}, '', '/')).status, 405);
   assert.equal(injected(home), null);
-  assert.equal(firstStyle(home).mode, 'light');
+  const emptyPrefetch = [];
+  assert.equal(firstStyle(home, undefined, emptyPrefetch).mode, 'light');
+  assert.deepEqual(emptyPrefetch, []);
   assert.match(home, /正在加载歌单/);
   assert.doesNotMatch(home, /初始化歌单|歌单尚未开放|__data.json|api\/site/);
-  const site = await get('/api/site');
-  assert.equal(site.status, 200);
-  assert.match(site.headers.get('cache-control'), /no-store/);
-  assert.equal(await site.json(), null);
   const setupPage = await get(auth);
   assert.match(setupPage.headers.get('cache-control'), /no-store/);
   assert.equal(setupPage.headers.has('x-instance'), false);
@@ -175,9 +208,10 @@ await run(async ({ get, post, tables, db, versions }) => {
   assert.equal((await get(dashboard)).status, 401);
   assert.equal((await post({ action: 'invalid' })).status, 400);
   assert.equal((await get(sessionPath)).status, 401);
+  assert.equal((await get('/api/site')).status, 404);
+  assert.equal((await get('/api/catalog')).status, 404);
   assert.equal((await get('/media/avatar')).status, 404);
   assert.equal((await get('/s/1')).status, 404);
-  assert.deepEqual(await (await get('/api/catalog')).json(), []);
   assert.equal((await get('/admin/bench')).status, 404);
   assert.equal((await post({}, '', '/admin/bench/setup')).status, 404);
   assert.equal((await post(setup, '', auth, 'https://untrusted.invalid')).status, 403);
@@ -204,10 +238,19 @@ await run(async ({ get, post, tables, db, versions }) => {
   );
   assert.equal((await post({ ...setup, name: '替换' })).status, 409);
   assert.equal(await db.prepare('SELECT name FROM site_settings').first('name'), '晨间歌单' + winner);
+  const indexes = await db
+    .prepare(
+      "SELECT name FROM sqlite_schema WHERE type='index' AND name IN ('songs_loose','requests_created') ORDER BY name"
+    )
+    .all();
+  assert.deepEqual(
+    indexes.results.map((r) => r.name),
+    ['requests_created', 'songs_loose']
+  );
   const user = await db.prepare('SELECT verifier FROM admin').first('verifier');
   assert.ok(user !== credential && user !== password);
   assert.ok(!(await db.prepare('SELECT id FROM sessions').first('id')).includes(cookie.split('=')[1]));
-  for (const path of ['/', '/api/site', auth, dashboard, sessionPath]) {
+  for (const path of ['/', auth, dashboard, sessionPath]) {
     const res = await get(path, cookie);
     const html = await res.text();
     assert.ok(![user, password, credential, cookie].some((secret) => html.includes(secret)));
@@ -222,10 +265,15 @@ await run(async ({ get, post, tables, db, versions }) => {
         );
       });
       assert.equal(Boolean(data.updateFile), installed);
+      assert.ok(html.includes('晨间歌单' + winner));
     }
     if (path === auth) assert.deepEqual(JSON.parse(html), { authenticated: true });
-    if (path === '/') assert.equal(injected(html).name, '晨间歌单' + winner);
-    if (path === '/api/site' || path === dashboard) assert.ok(html.includes('晨间歌单' + winner));
+    if (path === '/') {
+      assert.equal(injected(html).name, '晨间歌单' + winner);
+      const zeroPrefetch = [];
+      firstStyle(html, undefined, zeroPrefetch);
+      assert.deepEqual(zeroPrefetch, []);
+    }
     if (path === sessionPath) {
       assert.match(res.headers.get('cache-control'), /no-store/);
       assert.ok(JSON.parse(html).expiresAt > Date.now() / 1000);
@@ -271,141 +319,125 @@ await run(async ({ get, post, tables, db, versions }) => {
 await run(async ({ get, db, post, versions }) => {
   await db.prepare('CREATE TABLE media (placeholder TEXT)').run();
   assert.equal((await post(setup)).status, 503);
-  assert.equal(await versions(), 1);
-  await db.prepare("INSERT INTO snapshots(key,body) VALUES ('catalog','[1]')").run();
-  assert.deepEqual(await (await get('/api/catalog')).json(), [1]);
+  assert.equal(await versions(), 0);
+  assert.equal(injected(await (await get('/')).text()), null);
   await db.prepare('DROP TABLE media').run();
   cookieFrom(await post(setup));
   assert.equal(await versions(), journal.length);
-  console.log('PASS conflicted migration rolls back, old snapshot remains readable, retry resumes');
+  console.log('PASS conflicted initial migration rolls back cleanly and retry resumes');
 });
 
-for (const baseline of [2, 3, 4]) {
-  await run(async ({ db, post, get, versions }) => {
-    await db
-      .prepare(
-        'CREATE TABLE app_migrations (idx INTEGER PRIMARY KEY, tag TEXT NOT NULL UNIQUE, checksum TEXT NOT NULL)'
-      )
-      .run();
-    for (const { idx, tag } of journal.slice(0, baseline)) {
-      const sql = readFileSync('migrations/' + tag + '.sql', 'utf8').replaceAll('\r\n', '\n');
-      await db.prepare(sql).run();
-      await db
-        .prepare('INSERT INTO app_migrations VALUES (?, ?, ?)')
-        .bind(idx, tag, createHash('sha256').update(sql).digest('hex'))
-        .run();
-    }
-    await db.prepare("INSERT INTO snapshots(key,body) VALUES ('catalog','[42]')").run();
-    {
-      const res = await get('/api/catalog');
-      assert.match(res.headers.get('cache-control'), /no-store/);
-      assert.deepEqual(await res.json(), [42]);
-    }
-    assert.equal(await versions(), baseline);
-    cookieFrom(await post(setup));
-    cookieFrom(await post(login));
-    assert.equal(await versions(), journal.length);
-    assert.deepEqual(
-      await db.prepare("SELECT body,revision,parts,format FROM snapshots WHERE key='catalog'").first(),
-      { body: '[42]', revision: 0, parts: 1, format: 1 }
-    );
-    console.log(
-      'PASS old D1 v' + baseline + ' read-only until setup, migration, new login and idempotency'
-    );
-  });
-}
-
-// Exercise a real upgrade where the credential and site predate the next index.
-async function seedV5(db, post) {
+// Exercise a real v1 -> v2 upgrade where the credential, settings and catalog predate the next step.
+async function seedV1({ db, post, mutate }) {
   const cookie = cookieFrom(await post(setup));
-  const tag = '0005_index_linked_requests';
-  const step = journal.find((item) => item.tag === tag);
-  assert.equal(step.idx, 5);
+  const saved = await mutate(
+    {
+      action: 'save',
+      revision: 0,
+      song: {
+        title: '旧版保留曲',
+        artist: '歌手',
+        version: '',
+        language: 'zh',
+        status: 'ready',
+        isPublic: true,
+        tags: '民谣',
+        notes: '私密'
+      }
+    },
+    cookie
+  );
+  assert.equal(saved.status, 200);
+  const tricky = '</ScRiPt><script>alert(1)</script><!--$&$\x60中文';
   await db.batch([
-    db.prepare("DELETE FROM snapshots WHERE key='public'"),
-    db.prepare('ALTER TABLE site_settings DROP COLUMN settings_version'),
-    db.prepare('DROP TABLE import_batches'),
-    db.prepare('ALTER TABLE songs DROP COLUMN public_json'),
-    db.prepare('ALTER TABLE songs DROP COLUMN search_key'),
-    db.prepare('ALTER TABLE songs DROP COLUMN loose_key'),
-    db.prepare('DROP INDEX requests_song'),
-    db.prepare('DELETE FROM app_migrations WHERE idx>=?').bind(step.idx),
-    db.prepare("INSERT INTO snapshots(key,body) VALUES('catalog','[77]')"),
-    db.prepare("UPDATE site_settings SET theme='plum',mode='dark'")
+    db.prepare('DROP INDEX songs_upgrade_probe'),
+    db.prepare('DELETE FROM app_migrations WHERE idx>=?').bind(journal.length),
+    db
+      .prepare("UPDATE site_settings SET theme='plum',mode='dark',wishes=1,announcement=? WHERE id=1")
+      .bind(tricky),
+    db.prepare(
+      `UPDATE snapshots SET body=(SELECT json_set(body,'$.theme','plum','$.mode','dark','$.wishes',json('true'),'$.announcement',announcement) FROM site_settings WHERE id=1) WHERE key='public'`
+    )
   ]);
-  return cookie;
+  return { cookie, tricky };
 }
 
-await run(async ({ db, post, get, versions }) => {
-  await seedV5(db, post);
-  const site = await (await get('/api/site')).json();
-  assert.deepEqual(Object.keys(site).sort(), [
-    'announcement',
-    'corners',
-    'description',
-    'font',
-    'mode',
-    'name',
-    'theme',
-    'title'
-  ]);
-  assert.equal(site.name, '晨间歌单');
-  assert.equal(site.theme, 'plum');
-  assert.equal(site.mode, 'dark');
+await run(async ({ db, post, get, versions, mutate, send }) => {
+  const { cookie: oldCookie, tricky } = await seedV1({ db, post, mutate });
+  assert.equal(await versions(), journal.length);
   const html = await (await get('/')).text();
-  assert.deepEqual(injected(html), site);
-  assert.deepEqual(firstStyle(html), {
+  assert.ok(!html.includes('<script>alert'));
+  const state = injected(html);
+  assert.equal(state.name, '晨间歌单');
+  assert.equal(state.theme, 'plum');
+  assert.equal(state.mode, 'dark');
+  assert.equal(state.announcement, tricky);
+  const prefetched = [];
+  assert.deepEqual(firstStyle(html, undefined, prefetched), {
     theme: 'plum',
     mode: 'dark',
     corners: 'balanced',
     font: 'serif'
   });
+  assert.deepEqual(prefetched, ['/s/1']);
   assert.equal(firstStyle(html, 'light').mode, 'light');
-  const tricky = '</ScRiPt><script>alert(1)</script><!--$&$\x60中文';
-  await db.prepare('UPDATE site_settings SET announcement=?').bind(tricky).run();
-  const escaped = await (await get('/')).text();
-  assert.ok(!escaped.includes('<script>alert'));
-  assert.equal(injected(escaped).announcement, tricky);
-  assert.deepEqual(await (await get('/api/catalog')).json(), [77]);
-  assert.equal((await post({ ...login, credential: 'f'.repeat(64) })).status, 403);
-  assert.equal(await versions(), 5);
-  const cookie = cookieFrom(await post(login));
+  assert.deepEqual(await (await get('/s/1')).json(), [
+    ['旧版保留曲', '歌手', '', 'zh', 'ready', ['民谣']]
+  ]);
+  const wishPayload = new Blob([JSON.stringify({ title: '待升级愿望' })], { type: 'application/json' });
+  assert.equal((await send('/api/wishes', wishPayload)).status, 503);
+  const pendingDash = await (await get(dashboard, oldCookie)).json();
+  assert.equal(pendingDash.pending, true);
+  assert.equal(pendingDash.schema, journal.length);
+  assert.equal(pendingDash.settings, null);
+  assert.equal(pendingDash.site.name, '晨间歌单');
+  await db.prepare('CREATE TABLE songs_upgrade_probe (placeholder TEXT)').run();
+  assert.equal((await post(login)).status, 503);
   assert.equal(await versions(), journal.length);
-  assert.equal((await get('/api/admin/session', cookie)).status, 200);
+  assert.equal((await get('/s/1')).status, 200);
+  await db.prepare('DROP TABLE songs_upgrade_probe').run();
+  assert.equal((await post({ ...login, credential: 'f'.repeat(64) })).status, 403);
+  assert.equal(await versions(), journal.length);
+  const cookie = cookieFrom(await post(login));
+  assert.equal(await versions(), journal.length + 1);
+  assert.equal((await get(sessionPath, cookie)).status, 200);
+  assert.equal((await (await get(dashboard, cookie)).json()).pending, false);
   assert.equal(
-    await db.prepare("SELECT name FROM sqlite_schema WHERE name='requests_song'").first('name'),
-    'requests_song'
+    await db.prepare("SELECT name FROM sqlite_schema WHERE name='songs_upgrade_probe'").first('name'),
+    'songs_upgrade_probe'
   );
-  assert.equal(await db.prepare("SELECT body FROM snapshots WHERE key='catalog'").first('body'), '[77]');
+  assert.equal((await send('/api/wishes', wishPayload)).status, 204);
   console.log(
-    'PASS only authenticated login upgrades a populated v5 database and preserves the public snapshot'
+    'PASS only authenticated login upgrades a populated v1 database, pauses wishes while pending and rolls back conflicts'
   );
-});
+}, upgradedModules);
 
-await run(async ({ db, post, get, versions }) => {
-  const oldCookie = await seedV5(db, post);
-  const site = await (await get('/api/site')).json();
+await run(async ({ db, post, get, versions, mutate }) => {
+  const { cookie: oldCookie } = await seedV1({ db, post, mutate });
   await db.prepare('DELETE FROM admin WHERE id=1').run();
   assert.equal((await get(sessionPath, oldCookie)).status, 401);
   const page = await (await get(auth)).json();
   assert.equal(page.setup, true);
-  assert.deepEqual(page.site, site);
+  assert.equal(page.site.name, '晨间歌单');
+  assert.equal(page.site.theme, 'plum');
   const newSalt = page.salt;
   assert.ok(newSalt && newSalt !== salt);
-  assert.equal(await versions(), 5);
+  assert.equal(await versions(), journal.length);
   const newPassword = crypto.randomUUID();
   const next = { salt: newSalt, credential: await deriveCredential(newPassword, newSalt) };
   cookieFrom(await post({ ...setup, ...next, name: '替换' }));
-  assert.equal(await versions(), journal.length);
-  assert.deepEqual(await (await get('/api/site')).json(), site);
-  assert.deepEqual(await (await get('/api/catalog')).json(), [77]);
+  assert.equal(await versions(), journal.length + 1);
+  assert.equal(injected(await (await get('/')).text()).name, '晨间歌单');
+  assert.deepEqual(await (await get('/s/1')).json(), [
+    ['旧版保留曲', '歌手', '', 'zh', 'ready', ['民谣']]
+  ]);
   assert.equal((await get(sessionPath, oldCookie)).status, 401);
   const oldPassword = await deriveCredential(password, newSalt);
   assert.equal((await post({ ...login, salt: newSalt, credential: oldPassword })).status, 403);
   cookieFrom(await post({ ...login, ...next }));
-  assert.equal(await versions(), journal.length);
-  console.log('PASS v5 password recovery upgrades once, preserves the site and revokes old access');
-});
+  assert.equal(await versions(), journal.length + 1);
+  console.log('PASS v1 password recovery upgrades once, preserves the site and revokes old access');
+}, upgradedModules);
 
 await run(async ({ db, get, post, mutate }) => {
   const cookie = cookieFrom(await post(setup));
@@ -524,7 +556,11 @@ for (const repeat of [1, 9])
     const result = await mutate({ revision: 0, action: 'addTags', ids, value: '演唱会' }, cookie);
     assert.equal(result.status, 200, await result.text());
     const elapsed = Math.round(performance.now() - start);
-    const catalog = injected(await (await get('/')).text()).catalog;
+    const homeHtml = await (await get('/')).text();
+    const catalog = injected(homeHtml).catalog;
+    const prefetched = [];
+    firstStyle(homeHtml, undefined, prefetched);
+    assert.deepEqual(prefetched, ['/s/1', '/s/1/1']);
     assert.equal(catalog.count, 5000);
     assert.equal(catalog.parts, repeat === 1 ? 2 : 7);
     const songs = [];
@@ -684,13 +720,34 @@ await run(async ({ db, get, post, send, mutate }) => {
     200
   );
   await upload({ ...stale, parts: 1, count: 1 }, 409);
+  const tagOrder = { job: crypto.randomUUID(), revision: 3 };
+  const [tagged, untagged] = songsForImport(5001, 2);
+  await upload({
+    ...tagOrder,
+    part: 0,
+    songs: [
+      { ...tagged, tags: '流行、ROCK、民谣' },
+      { ...untagged, tags: '' }
+    ]
+  });
+  await upload({ ...tagOrder, parts: 1, count: 2 });
+  const tail = (await (await get(api + '?page=21', cookie)).json()).songs;
+  assert.deepEqual(
+    tail.map((s) => s.tags),
+    [['Rock', '民谣', '流行'], []]
+  );
+  const latestPart = await (await get('/s/4/1')).json();
+  assert.deepEqual(
+    latestPart.slice(-2).map((row) => row[5]),
+    [['Rock', '民谣', '流行'], []]
+  );
   const before = (await head()).catalog;
   await db.prepare('UPDATE media SET created_at=0').run();
   await save({ ...site, avatar: null, template: '{歌名} - {原唱} {版本}' });
   assert.deepEqual((await head()).catalog, before);
   assert.equal((await head()).avatar, null);
   assert.equal((await get('/avatar/' + site.avatar)).status, 200);
-  assert.equal(await db.prepare('SELECT count(*) n FROM songs').first('n'), 5000);
+  assert.equal(await db.prepare('SELECT count(*) n FROM songs').first('n'), 5002);
   console.log(
     'PASS settings, avatar rollback, 3000 + 2000 imports, staged retries, deduplication, conflicts and snapshots'
   );

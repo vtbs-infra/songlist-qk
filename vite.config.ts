@@ -38,13 +38,21 @@ const cf = adapter({ remoteBindings: false });
 const adapt = cf.adapt;
 cf.adapt = async (builder) => {
   // The adapter sends prerendered paths to ASSETS before hooks run. Reserve / for the hook.
-  const pages = builder.prerendered;
-  if (!pages.paths.includes('/')) throw new Error('Missing prerendered homepage');
-  await adapt({ ...builder, prerendered: { ...pages, paths: pages.paths.filter((p) => p !== '/') } });
-  const assets = '.cloudflare/output/v1/workers/default/assets';
-  const shell = readFileSync(assets + '/index.html', 'utf8');
-  if (shell.split('<!--songlist-site-->').length !== 2) throw new Error('Invalid site placeholder');
-  renameSync(assets + '/index.html', assets + '/_shell.html');
+  const { prerendered } = builder;
+  const index = prerendered.paths.indexOf('/');
+  if (index === -1) throw new Error('Missing prerendered homepage');
+  prerendered.paths.splice(index, 1);
+  prerendered.pages.delete('/');
+  await adapt({
+    ...builder,
+    writePrerendered(dest) {
+      const files = builder.writePrerendered(dest);
+      const shell = readFileSync(dest + '/index.html', 'utf8');
+      if (shell.split('<!--songlist-site-->').length !== 2) throw new Error('Invalid site placeholder');
+      renameSync(dest + '/index.html', dest + '/_shell.html');
+      return files.map((file) => (file === 'index.html' ? '_shell.html' : file));
+    }
+  });
 };
 export default defineConfig({
   define: {

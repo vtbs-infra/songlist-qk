@@ -82,7 +82,7 @@ flowchart TD
   E --> F["刷新后台核对版本<br/>若提示数据库升级，退出并用原密码重新登录"]
 ```
 
-[Cloudflare 自动构建](https://developers.cloudflare.com/workers/ci-cd/builds/)与 GitHub 同步是两个步骤。请分别查看结果。演练版初次安装时应显示程序 1.0.0、数据库 9。演练首装到这里先暂停，告诉维护者是否安装成功、两个版本号以及 Actions 的结果。不要发送密码、Cookie 或完整日志。
+[Cloudflare 自动构建](https://developers.cloudflare.com/workers/ci-cd/builds/)与 GitHub 同步是两个步骤。请分别查看结果。初次安装时应显示程序 1.0.0、数据库 1。演练首装到这里先暂停，告诉维护者是否安装成功、两个版本号以及 Actions 的结果。不要发送密码、Cookie 或完整日志。
 
 如果 Actions 成功但站点仍是旧版，先检查副本中的 `.songlist-upstream`，再到 Cloudflare 查看该 Worker 的构建记录。若显示 `8000008` 或 Git 连接已断开，请确认 Cloudflare 连接的 GitHub 账号能访问这个副本，且构建分支为 `main`。单独公开仓库不能保证恢复连接。
 

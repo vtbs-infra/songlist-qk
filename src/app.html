@@ -13,6 +13,20 @@
         const scheme = matchMedia('(prefers-color-scheme: dark)');
         const data = document.getElementById('songlist-site')?.textContent;
         const site = data && JSON.parse(data);
+        const catalog = site?.catalog;
+        if (
+          typeof fetch === 'function' &&
+          catalog?.format === 2 &&
+          catalog.count > 0 &&
+          catalog.revision > 0 &&
+          catalog.parts > 0
+        ) {
+          globalThis.__songlist_parts = Array.from({ length: Math.min(catalog.parts, 2) }, (_, i) => {
+            const pending = fetch('/s/' + catalog.revision + (i ? '/' + i : ''));
+            pending.catch(() => {});
+            return pending;
+          });
+        }
         function apply() {
           let override;
           try {
