@@ -1,7 +1,7 @@
 <script lang="ts">
   import SettingsPanel from '../../../lib/components/SettingsPanel.svelte';
   import Transfer from '../../../lib/components/Transfer.svelte';
-  import { replaceState } from '$app/navigation';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
@@ -19,12 +19,17 @@
   let { data }: PageProps = $props();
   let latest = $state('检查中…');
   let outdated = $state(false);
+  function enterLibrary() {
+    if (tab === 'start') {
+      void goto(resolve('/admin/dashboard'), { state: page.state, shallow: true, replace: true });
+    }
+    tab = 'library';
+  }
   onMount(() => {
     const params = page.url.searchParams;
     if (data.settings && (params.has('welcome') || params.has('start'))) {
       welcome = params.has('welcome');
       tab = welcome ? 'settings' : 'start';
-      replaceState(resolve('/admin/dashboard'), page.state);
     }
     latestTag(fetch)
       .then((tag) => {
@@ -83,7 +88,7 @@
           <button class="primary" disabled={!available} onclick={() => transfer?.open()}>
             导入歌单
           </button>
-          <button class="outline" onclick={() => (tab = 'library')}>进入曲库</button>
+          <button class="outline" onclick={enterLibrary}>进入曲库</button>
         </div>
       </section>
       <AutoUpdate file={data.updateFile} development={data.version.includes('-')} />
@@ -93,7 +98,7 @@
       bind:this={transfer}
       complete={() => {
         library?.reload();
-        tab = 'library';
+        enterLibrary();
       }}
     />
     {#if data.settings}

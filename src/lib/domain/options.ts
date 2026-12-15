@@ -17,7 +17,8 @@ export function parseTags(value: string) {
   for (const part of value.split(/[,，、;；]/u)) {
     const name = part.normalize('NFKC').trim();
     if (!name) continue;
-    if (lengthOf(name) > 12) throw new Error('每个标签最多 12 个字');
+    // UTF-16 length bounds the grapheme count. Most imported tags need no segmentation.
+    if (name.length > 12 && lengthOf(name) > 12) throw new Error('每个标签最多 12 个字');
     const key = name.toLowerCase();
     if (!names.has(key)) names.set(key, name);
   }
