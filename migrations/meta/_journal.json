@@ -43,6 +43,13 @@
       "when": 1797274974771,
       "tag": "0005_index_linked_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797324583818,
+      "tag": "0006_catalog",
+      "breakpoints": true
     }
   ]
 }

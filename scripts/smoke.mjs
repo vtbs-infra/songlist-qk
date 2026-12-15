@@ -1,4 +1,5 @@
 import { runInNewContext } from 'node:vm';
+import { catalogFixture } from './experiments/catalog.mjs';
 import { Miniflare } from 'miniflare';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -63,7 +64,13 @@ async function run(test) {
           "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('admin','app_migrations','site_settings','snapshots')"
         )
         .first('count(*)');
-    await test({ db, get, post, versions, tables });
+    const mutate = (body, cookie = '', source = origin) =>
+      mf.dispatchFetch(origin + '/api/admin/songs', {
+        method: 'POST',
+        headers: { cookie, origin: source, 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    await test({ db, get, post, versions, tables, mutate });
   } finally {
     await mf.dispose();
   }
@@ -160,6 +167,7 @@ await run(async ({ get, post, tables, db, versions }) => {
   assert.equal((await post({ action: 'invalid' })).status, 400);
   assert.equal((await get(sessionPath)).status, 401);
   assert.equal((await get('/media/avatar')).status, 404);
+  assert.equal((await get('/s/1')).status, 404);
   assert.deepEqual(await (await get('/api/catalog')).json(), []);
   assert.equal((await get('/admin/bench')).status, 404);
   assert.equal((await post({}, '', '/admin/bench/setup')).status, 404);
@@ -305,6 +313,10 @@ async function seedV5(db, post) {
   const step = journal.find((item) => item.tag === tag);
   assert.equal(step.idx, 5);
   await db.batch([
+    db.prepare("DELETE FROM snapshots WHERE key='public'"),
+    db.prepare('ALTER TABLE songs DROP COLUMN public_json'),
+    db.prepare('ALTER TABLE songs DROP COLUMN search_key'),
+    db.prepare('ALTER TABLE songs DROP COLUMN loose_key'),
     db.prepare('DROP INDEX requests_song'),
     db.prepare('DELETE FROM app_migrations WHERE idx>=?').bind(step.idx),
     db.prepare("INSERT INTO snapshots(key,body) VALUES('catalog','[77]')"),
@@ -383,3 +395,152 @@ await run(async ({ db, post, get, versions }) => {
   assert.equal(await versions(), journal.length);
   console.log('PASS v5 password recovery upgrades once, preserves the site and revokes old access');
 });
+
+await run(async ({ db, get, post, mutate }) => {
+  const cookie = cookieFrom(await post(setup));
+  const path = '/api/admin/songs';
+  const tricky = '</script><script>alert(1)</script>$&';
+  await db
+    .prepare('UPDATE site_settings SET announcement=?,template=? WHERE id=1')
+    .bind(tricky, '想听 {歌名} - {原唱} ({版本})')
+    .run();
+  const list = async (q = '') => (await get(path + q, cookie)).json();
+  const head = async () => injected(await (await get('/')).text()).catalog;
+  const body = {
+    title: 'Ａ Song',
+    artist: 'Eva',
+    version: '',
+    language: 'en',
+    status: 'learning',
+    isPublic: true,
+    tags: 'Rock、民谣',
+    notes: '私密'
+  };
+  const first = { action: 'save', revision: 0, song: body };
+  assert.equal((await get(path)).status, 401);
+  assert.equal((await mutate(first)).status, 401);
+  assert.equal((await mutate(first, cookie, 'https://bad.invalid')).status, 403);
+  const send = async (data, status = 200) => {
+    const r = await mutate(data, cookie);
+    const result = await r.json();
+    assert.equal(r.status, status, JSON.stringify(result));
+    return result;
+  };
+  await send({ ...first, song: { ...body, status: 'invalid' } }, 400);
+  await send(first);
+  const html = await (await get('/')).text();
+  assert.ok(!html.includes('<script>alert(1)'));
+  assert.equal(injected(html).announcement, tricky);
+  assert.equal(injected(html).template, '想听 {歌名} - {原唱} ({版本})');
+  assert.equal((await get('/s/01')).status, 404);
+  assert.equal((await get('/s/1/1')).status, 404);
+  assert.match((await get(path, cookie)).headers.get('cache-control'), /private, no-store/);
+  assert.equal((await list('?q=a%20song&status=learning&visibility=public')).count, 1);
+  assert.equal((await list('?q=Eva&status=paused')).count, 0);
+  assert.equal((await list('?q=私密')).count, 0);
+  const song = (await list('?q=ROCK')).songs[0];
+  assert.equal(song.notes, '私密');
+  const ids = [song.id];
+  await send({ action: 'hide', ids: [...ids, crypto.randomUUID()], revision: 1 }, 409);
+  assert.equal((await list()).songs[0].isPublic, true);
+  assert.deepEqual(await head(), { count: 1, revision: 1, parts: 1, format: 2 });
+  const snap = await get('/s/1');
+  assert.match(snap.headers.get('cache-control'), /immutable/);
+  const visible = await snap.json();
+  assert.deepEqual(visible, [[body.title, 'Eva', '', 'en', 'learning', ['Rock', '民谣']]]);
+  await send({ ...first, revision: 1, song: { ...body, title: 'a  song' } }, 409);
+  const live = {
+    ...first,
+    revision: 1,
+    song: { ...body, version: 'Live', isPublic: false, tags: 'rock' }
+  };
+  await send(live, 422);
+  await send({ ...live, confirmed: true });
+  const all = await list('?ids=1');
+  assert.equal(all.ids.length, 2);
+  assert.equal((await list('?visibility=hidden')).songs[0].tags[0], 'Rock');
+  await send({ action: 'addTags', revision: 2, ids: all.ids, value: '1,2,3,4,5,6,7' }, 400);
+  assert.equal((await list('?visibility=hidden')).songs[0].tags.length, 1);
+  await send({ action: 'addTags', revision: 2, ids: all.ids, value: '流行' });
+  await send({ action: 'removeTags', revision: 3, ids: all.ids, value: 'ROCK' });
+  assert.deepEqual((await (await get('/s/4')).json())[0][5], ['民谣', '流行']);
+  const responses = await Promise.all(
+    ['ready', 'paused'].map((value) => mutate({ action: 'status', revision: 4, ids, value }, cookie))
+  );
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  await send({ action: 'hide', revision: 5, ids });
+  assert.equal((await head()).count, 0);
+  assert.deepEqual(await (await get('/s/1')).json(), visible);
+  await db
+    .prepare("UPDATE snapshot_parts SET created_at=unixepoch()-3601 WHERE key='catalog' AND revision=1")
+    .run();
+  await send({ action: 'show', revision: 6, ids });
+  assert.equal((await get('/s/1')).status, 404);
+  assert.equal((await get('/s/5')).status, 200);
+  await send({ action: 'save', revision: 7, song: { ...body, id: song.id, title: '改名' } });
+  assert.equal((await (await get('/s/8')).json())[0][0], '改名');
+  await db
+    .prepare(
+      "CREATE TRIGGER fail BEFORE INSERT ON snapshot_parts BEGIN SELECT RAISE(ABORT,'test rollback'); END"
+    )
+    .run();
+  await send({ action: 'status', value: 'paused', revision: 8, ids: all.ids }, 503);
+  assert.equal((await head()).revision, 8);
+  assert.equal((await list('?status=learning')).count, 2);
+  assert.deepEqual((await (await get('/s/8')).json())[0][4], 'learning');
+  await db.prepare('DROP TRIGGER fail').run();
+  await send({ action: 'delete', revision: 8, ids: all.ids });
+  assert.equal((await head()).parts, 0);
+  assert.equal((await list()).total, 0);
+  assert.equal((await get('/s/9')).status, 404);
+  console.log(
+    'PASS authorization, duplicate rules, private fields, tags, atomic failure, concurrent saves and retained snapshots'
+  );
+});
+
+for (const repeat of [1, 9])
+  await run(async ({ db, post, get, mutate }) => {
+    const cookie = cookieFrom(await post(setup));
+    await db.batch(catalogFixture(repeat).map((sql) => db.prepare(sql)));
+    const page = async (q) => (await get('/api/admin/songs?' + q, cookie)).json();
+    const { ids } = await page('ids=1');
+    assert.equal(ids.length, 5020);
+    assert.equal((await page('page=167&visibility=public')).songs.length, 20);
+    assert.equal((await page('ids=1&visibility=hidden')).ids.length, 20);
+    const filtered = await page('ids=1&visibility=public&status=paused&q=Live%20House');
+    assert.equal(filtered.ids.length, 500);
+    const start = performance.now();
+    const result = await mutate({ revision: 0, action: 'addTags', ids, value: '演唱会' }, cookie);
+    assert.equal(result.status, 200, await result.text());
+    const elapsed = Math.round(performance.now() - start);
+    const catalog = injected(await (await get('/')).text()).catalog;
+    assert.equal(catalog.count, 5000);
+    assert.equal(catalog.parts, repeat === 1 ? 2 : 7);
+    const songs = [];
+    let bytes = 0;
+    for (let part = 0; part < catalog.parts; part++) {
+      const response = await get('/s/1' + (part ? '/' + part : ''));
+      assert.equal(response.status, 200);
+      const raw = await response.text();
+      assert.doesNotMatch(raw, /隐藏曲目|后台私密备注/);
+      const size = Buffer.byteLength(raw);
+      assert.ok(size < 321000);
+      bytes += size;
+      songs.push(...JSON.parse(raw));
+    }
+    assert.equal(songs.length, 5000);
+    assert.ok(
+      songs.every(
+        (song, i) => song[0].endsWith(String(i + 1).padStart(4, '0')) && song[5].includes('演唱会')
+      )
+    );
+    console.log(
+      'PASS 5000 songs',
+      catalog.parts,
+      'parts',
+      bytes,
+      'bytes, local batch + publish',
+      elapsed,
+      'ms'
+    );
+  });

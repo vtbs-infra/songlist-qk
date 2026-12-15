@@ -45,6 +45,9 @@ export const songs = sqliteTable(
     isPublic: integer('is_public', { mode: 'boolean' }).notNull().default(true),
     notes: text('notes').notNull().default(''),
     dedupeKey: text('dedupe_key').notNull().unique(),
+    looseKey: text('loose_key').notNull().default(''),
+    searchKey: text('search_key').notNull().default(''),
+    publicJson: text('public_json').notNull().default(''),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull()
   },

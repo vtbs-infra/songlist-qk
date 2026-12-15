@@ -3,7 +3,7 @@ import { building, dev } from '$app/env';
 import { json } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { session } from '#lib/server/auth';
-import { publicSite } from '#lib/server/site';
+import { publicState } from '#lib/server/site';
 
 export const handle: Handle = async ({ event, resolve }) => {
   const route = event.route.id;
@@ -11,20 +11,20 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (event.request.method !== 'GET' && event.request.method !== 'HEAD')
       return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
     const marker = '<!--songlist-site-->';
-    const inject = (html: string, site: unknown) => {
-      const settings = JSON.stringify(site).replaceAll('<', '\\u003c');
+    const inject = (html: string, site: string) => {
+      const settings = site.replaceAll('<', '\\u003c');
       return html.replace(
         marker,
         () => '<script type="application/json" id="songlist-site">' + settings + '</script>'
       );
     };
     if (dev) {
-      const site = await publicSite();
+      const site = await publicState();
       return resolve(event, { transformPageChunk: ({ html }) => inject(html, site) });
     }
     const [shell, site] = await Promise.all([
       env.ASSETS.fetch(new URL('/_shell', event.url)).then(async (r) => (r.ok ? await r.text() : '')),
-      publicSite()
+      publicState()
     ]);
     if (!shell.includes(marker)) return new Response('Template unavailable', { status: 503 });
     return new Response(event.request.method === 'HEAD' ? null : inject(shell, site), {

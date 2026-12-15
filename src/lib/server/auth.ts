@@ -1,3 +1,4 @@
+import { initializeState } from './site';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
 import { database, missingTable } from './db/client';
@@ -70,6 +71,7 @@ export async function signIn(cookies: Cookies, owner: string, limitKey?: string)
   const token = randomBytes(32).toString('hex');
   const db = database();
   await db.batch([
+    db.prepare(initializeState),
     db.prepare('DELETE FROM sessions WHERE expires_at<=?').bind(time),
     db.prepare('DELETE FROM rate_limits WHERE reset_at<=? OR key=?').bind(time, limitKey ?? ''),
     db

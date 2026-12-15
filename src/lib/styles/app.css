@@ -175,3 +175,101 @@ input::placeholder {
     scroll-behavior: auto !important;
   }
 }
+
+select,
+textarea {
+  max-width: 100%;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  padding: 9px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--control);
+  font-size: 16px;
+  font-weight: 400;
+}
+input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.modal {
+  width: min(460px, 100% - 32px);
+  border-radius: var(--panel);
+  margin: auto;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-dialog);
+  padding: 24px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.modal::backdrop {
+  background: #14100c66;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.icon-btn {
+  width: 40px;
+  height: 42px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: 22px;
+  border-radius: var(--control);
+}
+.icon-btn:hover:enabled {
+  color: var(--accent);
+  background: var(--bg-subtle);
+}
+.song-row {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 6px;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.song-row.heading {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.song-row:not(.heading):hover {
+  background: color-mix(in srgb, var(--bg-subtle) 42%, transparent);
+}
+.song-tools {
+  scroll-margin-top: 76px;
+}
+.tab {
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+}
+.tab:hover {
+  color: var(--accent);
+}
+.tab[aria-pressed='true'] {
+  border-color: var(--accent);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+@media (max-width: 767px) {
+  .song-row {
+    gap: 6px;
+    align-items: start;
+    padding: 14px 0;
+    font-size: 14px;
+  }
+  .song-row.heading {
+    display: none;
+  }
+  .modal.sheet {
+    width: 100%;
+    max-width: 100%;
+    margin: auto auto 0;
+    border-radius: var(--panel) var(--panel) 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
