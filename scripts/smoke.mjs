@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { Miniflare } from 'miniflare';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -8,6 +9,7 @@ import { deriveCredential } from '../src/lib/domain/password.ts';
 const root = resolve('.cloudflare/output/v1/workers/default');
 const config = JSON.parse(readFileSync(join(root, 'worker.config.json'), 'utf8'));
 const bundle = join(root, 'bundle');
+assert.deepEqual(config.env.ASSETS, { type: 'assets' });
 assert.deepEqual(config.env.DB, { type: 'd1' });
 assert.ok(!('ADMIN_PASSWORD' in config.env));
 const files = readdirSync(bundle, { recursive: true }).filter((n) => n.endsWith('.js'));
@@ -32,7 +34,8 @@ async function run(test) {
           compatibilityDate: config.compatibilityDate,
           compatibilityFlags: config.compatibilityFlags,
           manifest: { mainModule: config.manifest.mainModule, modulesRoot: bundle, modules },
-          env: { DB: { type: 'd1', id: 'test' } }
+          assets: { ...config.assets, directory: join(root, 'assets'), hasUserWorker: true },
+          env: { DB: { type: 'd1', id: 'test' }, ASSETS: config.env.ASSETS }
         }
       }
     ]
@@ -41,7 +44,7 @@ async function run(test) {
     const db = await mf.getD1Database('DB');
     const get = (path, cookie = '') =>
       mf.dispatchFetch(origin + path, { headers: { cookie }, redirect: 'manual' });
-    const post = (body, cookie = '', path = '/admin', source = origin) =>
+    const post = (body, cookie = '', path = '/api/admin/auth', source = origin) =>
       mf.dispatchFetch(origin + path, {
         method: 'POST',
         redirect: 'manual',
@@ -49,7 +52,7 @@ async function run(test) {
           origin: source,
           cookie,
           'content-type': 'application/x-www-form-urlencoded',
-          accept: 'text/html'
+          accept: 'application/json'
         },
         body: new URLSearchParams(body).toString()
       });
@@ -71,8 +74,7 @@ const credential = await deriveCredential(password, salt);
 const setup = { action: 'setup', name: '晨间歌单', salt, credential };
 const login = { action: 'login', salt, credential };
 function cookieFrom(response) {
-  assert.equal(response.status, 303);
-  assert.equal(new URL(response.headers.get('location'), origin).pathname, '/admin/dashboard');
+  assert.equal(response.status, 204);
   const value = response.headers.get('set-cookie');
   assert.match(value, /HttpOnly/i);
   assert.match(value, /Secure/i);
@@ -80,67 +82,132 @@ function cookieFrom(response) {
   return value.split(';')[0];
 }
 const sessionPath = '/api/admin/session';
-const dashboard = '/admin/dashboard';
+const dashboard = '/api/admin/dashboard';
+const auth = '/api/admin/auth';
+const logout = '/api/admin/logout';
+function injected(html) {
+  const match = /<script type="application\/json" id="songlist-site">([^<]+)<\/script>/.exec(html);
+  assert.ok(match && match.index < html.indexOf('const root = document.documentElement'));
+  return JSON.parse(match[1]);
+}
+
+// Exercise the built head script before hydration, without a browser or a real storage area.
+function firstStyle(html, override) {
+  const script = html.match(/<script>\s*(\(\(\) => \{[\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script && script.includes('songlist-mode'));
+  const dataset = {};
+  const settings = { textContent: JSON.stringify(injected(html)) };
+  const color = {};
+  runInNewContext(script, {
+    document: {
+      documentElement: { dataset },
+      getElementById: (id) => (id === 'songlist-site' ? settings : null),
+      querySelector: (selector) => (selector.includes('theme-color') ? color : null)
+    },
+    localStorage: {
+      getItem: (key) => {
+        assert.equal(key, 'songlist-mode');
+        return override;
+      }
+    },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    addEventListener() {},
+    getComputedStyle: () => ({ getPropertyValue: () => dataset.theme + '-' + dataset.mode })
+  });
+  assert.equal(color.content, dataset.theme + '-' + dataset.mode);
+  return dataset;
+}
 
 await run(async ({ get, post, tables, db, versions }) => {
-  const home = readFileSync(join(root, 'assets/index.html'), 'utf8');
+  assert.ok(!existsSync(join(root, 'assets/index.html')));
+  for (const page of ['admin', 'admin/dashboard']) {
+    const res = await get('/' + page);
+    assert.equal(res.status, 200);
+    const shell = await res.text();
+    assert.equal(shell, readFileSync(join(root, 'assets', page + '.html'), 'utf8'));
+    assert.match(shell, /正在加载歌单/);
+    assert.doesNotMatch(shell, /登录设备|初始化歌单|name="salt"|id="songlist-site"/);
+  }
+  const rootPage = await get('/');
+  assert.equal(rootPage.status, 200);
+  assert.match(rootPage.headers.get('cache-control'), /no-store/);
+  const home = await rootPage.text();
+  const template = readFileSync(join(root, 'assets/_shell.html'), 'utf8');
+  assert.equal(
+    home,
+    template.replace(
+      '<!--songlist-site-->',
+      '<script type="application/json" id="songlist-site">null</script>'
+    )
+  );
+  assert.equal(await (await get('/?test=1')).text(), home);
+  assert.equal((await post({}, '', '/')).status, 405);
+  assert.equal(injected(home), null);
+  assert.equal(firstStyle(home).mode, 'light');
   assert.match(home, /正在加载歌单/);
-  assert.match(home, /songlist-style/);
-  assert.doesNotMatch(home, /初始化歌单|歌单尚未开放/);
+  assert.doesNotMatch(home, /初始化歌单|歌单尚未开放|__data.json|api\/site/);
   const site = await get('/api/site');
   assert.equal(site.status, 200);
   assert.match(site.headers.get('cache-control'), /no-store/);
   assert.equal(await site.json(), null);
-  const setupPage = await get('/admin');
+  const setupPage = await get(auth);
   assert.match(setupPage.headers.get('cache-control'), /no-store/);
   assert.equal(setupPage.headers.has('x-instance'), false);
-  const empty = await setupPage.text();
-  assert.match(empty, /初始化歌单/);
-  assert.match(empty, /name="salt"[^>]+value="[a-f0-9-]{36}"/);
-  assert.equal((await get(dashboard)).status, 303);
+  const empty = await setupPage.json();
+  assert.equal(empty.setup, true);
+  assert.match(empty.salt, /^[a-f0-9-]{36}$/);
+  assert.equal((await get(dashboard)).status, 401);
   assert.equal((await post({ action: 'invalid' })).status, 400);
   assert.equal((await get(sessionPath)).status, 401);
   assert.equal((await get('/media/avatar')).status, 404);
   assert.deepEqual(await (await get('/api/catalog')).json(), []);
   assert.equal((await get('/admin/bench')).status, 404);
   assert.equal((await post({}, '', '/admin/bench/setup')).status, 404);
-  assert.equal((await post(setup, '', '/admin', 'https://untrusted.invalid')).status, 403);
+  assert.equal((await post(setup, '', auth, 'https://untrusted.invalid')).status, 403);
   assert.equal((await post({ ...setup, name: '   ' })).status, 400);
   assert.equal((await post(login)).status, 409);
   assert.equal(await tables(), 0);
   const results = await Promise.all(
     Array.from({ length: 8 }, (_, i) => post({ ...setup, name: '晨间歌单' + i }))
   );
-  const winner = results.findIndex((r) => r.status === 303);
-  assert.deepEqual(results.map((r) => r.status).sort(), [303, 409, 409, 409, 409, 409, 409, 409]);
+  const winner = results.findIndex((r) => r.status === 204);
+  assert.deepEqual(results.map((r) => r.status).sort(), [204, 409, 409, 409, 409, 409, 409, 409]);
   const cookie = cookieFrom(results[winner]);
   assert.equal(await versions(), journal.length);
+  const records = await db.prepare('SELECT idx,tag,checksum FROM app_migrations ORDER BY idx').all();
+  assert.deepEqual(
+    records.results,
+    journal.map(({ idx, tag }) => ({
+      idx,
+      tag,
+      checksum: createHash('sha256')
+        .update(readFileSync('migrations/' + tag + '.sql', 'utf8').replaceAll('\r\n', '\n'))
+        .digest('hex')
+    }))
+  );
   assert.equal((await post({ ...setup, name: '替换' })).status, 409);
   assert.equal(await db.prepare('SELECT name FROM site_settings').first('name'), '晨间歌单' + winner);
   const user = await db.prepare('SELECT verifier FROM admin').first('verifier');
   assert.ok(user !== credential && user !== password);
   assert.ok(!(await db.prepare('SELECT id FROM sessions').first('id')).includes(cookie.split('=')[1]));
-  for (const path of ['/api/site', '/admin', dashboard, sessionPath]) {
+  for (const path of ['/', '/api/site', auth, dashboard, sessionPath]) {
     const res = await get(path, cookie);
     const html = await res.text();
     assert.ok(![user, password, credential, cookie].some((secret) => html.includes(secret)));
     if (path === dashboard) {
-      assert.match(html, /站点管理/);
+      const data = JSON.parse(html);
+      assert.equal(data.pending, false);
+      assert.equal(data.schema, journal.length);
       const installed = ['update.yml', 'sync.yml'].some((name) => {
         const file = '.github/workflows/' + name;
         return (
           existsSync(file) && readFileSync(file, 'utf8').includes('/.github/workflows/sync.yml@main')
         );
       });
-      if (installed) {
-        assert.match(html, /构建时已检测到/);
-        assert.doesNotMatch(html, /创建更新文件|复制文件内容/);
-      } else {
-        assert.match(html, /开启自动更新/);
-        assert.match(html, /复制文件内容/);
-        assert.match(html, /\.github\/workflows\/sync\.yml@main/);
-      }
+      assert.equal(Boolean(data.updateFile), installed);
     }
+    if (path === auth) assert.deepEqual(JSON.parse(html), { authenticated: true });
+    if (path === '/') assert.equal(injected(html).name, '晨间歌单' + winner);
     if (path === '/api/site' || path === dashboard) assert.ok(html.includes('晨间歌单' + winner));
     if (path === sessionPath) {
       assert.match(res.headers.get('cache-control'), /no-store/);
@@ -157,12 +224,14 @@ await run(async ({ get, post, tables, db, versions }) => {
   await db.prepare('UPDATE rate_limits SET reset_at=0').run();
   const second = cookieFrom(await post(login));
   assert.notEqual(cookie, second);
-  assert.equal((await post({}, cookie, dashboard + '?/logout')).status, 303);
+  assert.equal((await post({}, cookie, logout, 'https://untrusted.invalid')).status, 403);
+  assert.equal((await get(sessionPath, cookie)).status, 200);
+  assert.equal((await post({}, cookie, logout)).status, 303);
   assert.equal((await get(sessionPath, cookie)).status, 401);
   assert.equal((await get(sessionPath, second)).status, 200);
-  assert.equal((await post({}, '', dashboard + '?/revoke')).status, 303);
+  assert.equal((await post({}, '', logout + '?all=1')).status, 401);
   assert.equal((await get(sessionPath, second)).status, 200);
-  assert.equal((await post({}, second, dashboard + '?/revoke')).status, 303);
+  assert.equal((await post({}, second, logout + '?all=1')).status, 303);
   assert.equal((await get(sessionPath, second)).status, 401);
   const third = cookieFrom(await post(login));
   await db.prepare('UPDATE sessions SET expires_at=0').run();
@@ -210,9 +279,9 @@ for (const baseline of [2, 3, 4]) {
         .run();
     }
     await db.prepare("INSERT INTO snapshots(key,body) VALUES ('catalog','[42]')").run();
-    for (const expected of ['MISS', 'HIT']) {
+    {
       const res = await get('/api/catalog');
-      assert.equal(res.headers.get('x-catalog-cache'), expected);
+      assert.match(res.headers.get('cache-control'), /no-store/);
       assert.deepEqual(await res.json(), [42]);
     }
     assert.equal(await versions(), baseline);
@@ -260,9 +329,20 @@ await run(async ({ db, post, get, versions }) => {
   assert.equal(site.name, '晨间歌单');
   assert.equal(site.theme, 'plum');
   assert.equal(site.mode, 'dark');
-  const html = await (await get('/admin')).text();
-  assert.match(html, /plum dark balanced serif/);
-  assert.match(html, /晨间歌单/);
+  const html = await (await get('/')).text();
+  assert.deepEqual(injected(html), site);
+  assert.deepEqual(firstStyle(html), {
+    theme: 'plum',
+    mode: 'dark',
+    corners: 'balanced',
+    font: 'serif'
+  });
+  assert.equal(firstStyle(html, 'light').mode, 'light');
+  const tricky = '</ScRiPt><script>alert(1)</script><!--$&$\x60中文';
+  await db.prepare('UPDATE site_settings SET announcement=?').bind(tricky).run();
+  const escaped = await (await get('/')).text();
+  assert.ok(!escaped.includes('<script>alert'));
+  assert.equal(injected(escaped).announcement, tricky);
   assert.deepEqual(await (await get('/api/catalog')).json(), [77]);
   assert.equal((await post({ ...login, credential: 'f'.repeat(64) })).status, 403);
   assert.equal(await versions(), 5);
@@ -284,9 +364,10 @@ await run(async ({ db, post, get, versions }) => {
   const site = await (await get('/api/site')).json();
   await db.prepare('DELETE FROM admin WHERE id=1').run();
   assert.equal((await get(sessionPath, oldCookie)).status, 401);
-  const page = await (await get('/admin')).text();
-  assert.match(page, /重设管理密码/);
-  const newSalt = page.match(/name="salt"[^>]+value="([a-f0-9-]{36})"/)?.[1];
+  const page = await (await get(auth)).json();
+  assert.equal(page.setup, true);
+  assert.deepEqual(page.site, site);
+  const newSalt = page.salt;
   assert.ok(newSalt && newSalt !== salt);
   assert.equal(await versions(), 5);
   const newPassword = crypto.randomUUID();

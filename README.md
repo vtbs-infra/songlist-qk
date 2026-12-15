@@ -2,9 +2,9 @@
 
 给直播间使用的自托管歌单。重写版基于 SvelteKit、Cloudflare Workers 和 D1，采用 Parity 7.0.0 许可。
 
-**当前进度为 M1 测试版。** 可以创建空站、设置管理员密码和站名、登录、撤销会话。曲库管理和观众点歌在 M2，个性化向导和导入在 M3。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
+**M1 底座已完成，尚未发布正式版。** 可以创建空站、设置管理员密码和站名、登录、撤销会话。曲库管理和观众点歌在 M2，个性化向导和导入在 M3。请暂时只用独立测试库。旧版仍在 [main](https://github.com/vtbs-infra/songlist-qk/tree/main)。
 
-[重写计划](docs/rewrite-plan.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [冷启动实验](docs/benchmarks/m1-cold-start.md)
+[重写计划](docs/rewrite-plan.md) · [设计规范](docs/design/README.md) · [M1 线上验收清单](docs/benchmarks/m1-deploy.md) · [首轮冷启动实验](docs/benchmarks/m1-cold-start.md) · [M1 架构实验](docs/benchmarks/m1-architecture.md)
 
 ## 本地启动
 
@@ -19,7 +19,7 @@ npm run dev
 
 **首次成功提交的人会成为唯一管理员。** 请在部署成功后立即初始化，再对外分享链接。重置密码也会重新打开初始化入口。不要在同一个 D1 上并行运行 M0 和 M1，M0 的 Secret 不会自动转成新管理员。
 
-首页由静态资源提供，浏览器通过 `/api/site` 读取公开设置，需要启用 JavaScript。管理页仍由服务端渲染。
+首页由 SvelteKit Hook 并行读取静态模板和 D1 公开设置，直接返回注入设置的 HTML，首屏脚本在页面首次绘制前应用主题。管理页使用静态页面，登录状态和后台数据由 API 提供。前后台都需要启用 JavaScript。
 
 ## 验证
 
@@ -29,7 +29,7 @@ npm run verify
 
 在 Linux 环境下运行，需要 Git、Bash 和本机回环端口。包含类型、ESLint、Prettier、Vitest、部署脚本单测、本地 Git 同步、构建、Miniflare 集成、包体检查和部署预检。无需 Cloudflare 或 GitHub 凭据。CI 只在上游执行。单独使用 `npm run format` 格式化代码。
 
-- `npm run db:generate -- --name=名称` 根据 Drizzle 定义追加迁移。旧 SQL 和快照文件不可修改。应用通过 `app_migrations` 校验 SQL 顺序和摘要。
+- `npm run db:generate -- --name=名称` 根据 Drizzle 定义追加迁移。旧 SQL 和快照文件不可修改。构建时预计算 SQL 摘要和语句列表，运行时通过 `app_migrations` 校验顺序和摘要。新增迁移后重启本地开发服务器。
 - 访问前台不会建表。首次初始化和正确密码登录执行待处理的迁移。已有会话遇到待升级提示时，请退出后重新登录。一次 D1 batch 提交一个版本的 SQL 和版本记录，失败后可修复并重试。
 - 浏览器通过 Web Crypto 执行带独立盐的 PBKDF2-SHA256（600,000 次），服务端仅在 D1 保存二次摘要。派生凭据与密码同等敏感，请使用 HTTPS，禁止记录请求体。最低密码长度是网页输入约束，服务端只接收派生凭据，无法核实原始长度。
 - 每个来源 IP 的登录窗口为 10 分钟，连续失败 5 次后限流。会话最长 7 天，Cookie 设有 Secure、HttpOnly 和 SameSite=Lax，D1 仅保存会话令牌摘要。后台可退出当前设备或撤销全部会话。

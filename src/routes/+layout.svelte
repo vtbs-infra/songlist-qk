@@ -35,10 +35,12 @@
 <div class="shell">
   <header>
     <div class="wrap flex items-center gap-4">
-      <a class="brand" href={resolve('/')}><Mark small /><span>{name}</span></a>
+      <a class="brand" data-sveltekit-reload href={resolve('/')}><Mark small /><span>{name}</span></a>
       {#if admin}<span class="text-muted text-sm">/&emsp;管理</span>{/if}
       <div class="ml-auto flex items-center gap-4 shrink-0">
-        {#if admin}<a class="text-secondary text-sm" href={resolve('/')}>公开歌单 ↗</a>{/if}
+        {#if admin}<a class="text-secondary text-sm" data-sveltekit-reload href={resolve('/')}>
+            公开歌单 ↗
+          </a>{/if}
         <button type="button" class="mode" aria-label="切换明暗模式" onclick={flip}>
           <svg
             width="19"
@@ -65,7 +67,7 @@
   {@render children()}
   <footer class="wrap text-muted text-sm">
     <span>© {new Date().getFullYear()} {name}</span>
-    {#if !admin}<a href={resolve('/admin')}>管理入口</a>{/if}
+    {#if !admin}<a data-sveltekit-reload href={resolve('/admin')}>管理入口</a>{/if}
   </footer>
 </div>
 

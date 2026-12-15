@@ -2,12 +2,11 @@
   import { deriveCredential } from '#lib/domain/password';
   import Mark from '../../lib/components/Mark.svelte';
   import type { PageProps } from './$types';
-  let { data, form }: PageProps = $props();
+  let { data }: PageProps = $props();
   let busy = $state(false);
   let message = $state('');
   let password: HTMLInputElement;
   let confirm = $state<HTMLInputElement>();
-  let credential: HTMLInputElement;
 
   async function submit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault();
@@ -26,13 +25,20 @@
     busy = true;
     message = '';
     try {
-      credential.value = await deriveCredential(password.value, data.salt);
+      const body = new FormData(node);
+      body.set('credential', await deriveCredential(password.value, data.salt));
       password.value = '';
       if (confirm) confirm.value = '';
-      node.submit();
+      const response = await fetch('/api/admin/auth', { method: 'POST', body });
+      if (response.status === 204) {
+        location.replace('/admin/dashboard');
+        return;
+      }
+      message = ((await response.json()) as { message?: string }).message || '登录失败，请刷新后重试。';
+      busy = false;
     } catch {
       busy = false;
-      message = '无法验证密码，请通过 HTTPS 使用支持 Web Crypto 的浏览器。';
+      message = '无法完成验证，请检查网络和浏览器是否支持 HTTPS 与 Web Crypto。';
     }
   }
 </script>
@@ -52,7 +58,6 @@
     <form method="POST" onsubmit={submit} class="grid gap-5 mt-8">
       <input type="hidden" name="action" value={data.setup ? 'setup' : 'login'} />
       <input type="hidden" name="salt" value={data.salt} />
-      <input type="hidden" name="credential" bind:this={credential} />
       {#if data.setup}
         <label>
           站名<input
@@ -90,7 +95,7 @@
           />
         </label>
       {/if}
-      {#if message || form?.message}<p role="alert">{message || form?.message}</p>{/if}
+      {#if message}<p role="alert">{message}</p>{/if}
       <button class="primary mt-1" disabled={busy}>
         {busy ? '正在验证…' : data.setup ? '完成设置' : '登录'}
       </button>

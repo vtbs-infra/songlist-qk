@@ -5,21 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="theme-color" content="#f6f0e4" />
+    <!--songlist-site-->
     %sveltekit.head%
     <script>
       (() => {
         const root = document.documentElement;
         const scheme = matchMedia('(prefers-color-scheme: dark)');
+        const data = document.getElementById('songlist-site')?.textContent;
+        const site = data && JSON.parse(data);
         function apply() {
-          let current = document.querySelector('meta[name="site-style"]')?.content;
           let override;
           try {
             override = localStorage.getItem('songlist-mode');
-            const previous = localStorage.getItem('songlist-style');
-            if (!current) current = previous;
-            else if (previous !== current) localStorage.setItem('songlist-style', current);
           } catch {}
-          const [theme, mode, corners, font] = (current || '').split(' ');
+          const [theme, mode, corners, font] = site
+            ? [site.theme, site.mode, site.corners, site.font]
+            : (document.querySelector('meta[name="site-style"]')?.content || '').split(' ');
           const choice = override === 'light' || override === 'dark' ? override : mode;
           root.dataset.theme = theme || 'vermilion';
           root.dataset.corners = corners || 'balanced';

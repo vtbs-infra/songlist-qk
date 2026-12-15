@@ -1,8 +1,25 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, renameSync, existsSync, readFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import journal from './migrations/meta/_journal.json' with { type: 'json' };
+
+// Keep the deployed ledger compatible with the original LF-normalized checksums.
+const sqlFiles = new Set(readdirSync('migrations').filter((file) => file.endsWith('.sql')));
+const migrations = journal.entries.map(({ idx, tag }, position) => {
+  const file = tag + '.sql';
+  if (position !== idx || !sqlFiles.delete(file)) throw new Error('Invalid migration entry: ' + tag);
+  const sql = readFileSync('migrations/' + file, 'utf8').replaceAll('\r\n', '\n');
+  const statements = sql
+    .split('--> statement-breakpoint')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!statements.length) throw new Error('Empty migration: ' + tag);
+  return { idx, tag, checksum: createHash('sha256').update(sql).digest('hex'), statements };
+});
+if (sqlFiles.size || !migrations.length) throw new Error('Migration file count mismatch');
 
 // Inspect only the caller reference. Never bundle repository workflow contents or credentials.
 const reference = readFileSync('ops/update.yml', 'utf8').match(/^ +uses: (\S+)$/m)?.[1];
@@ -17,7 +34,22 @@ const updateFile = ['update.yml', 'sync.yml'].find((name) => {
   );
 });
 
+const cf = adapter({ remoteBindings: false });
+const adapt = cf.adapt;
+cf.adapt = async (builder) => {
+  // The adapter sends prerendered paths to ASSETS before hooks run. Reserve / for the hook.
+  const pages = builder.prerendered;
+  if (!pages.paths.includes('/')) throw new Error('Missing prerendered homepage');
+  await adapt({ ...builder, prerendered: { ...pages, paths: pages.paths.filter((p) => p !== '/') } });
+  const assets = '.cloudflare/output/v1/workers/default/assets';
+  const shell = readFileSync(assets + '/index.html', 'utf8');
+  if (shell.split('<!--songlist-site-->').length !== 2) throw new Error('Invalid site placeholder');
+  renameSync(assets + '/index.html', assets + '/_shell.html');
+};
 export default defineConfig({
-  define: { 'import.meta.env.SONGLIST_UPDATE_FILE': JSON.stringify(updateFile ?? '') },
-  plugins: [tailwindcss(), sveltekit({ adapter: adapter({ remoteBindings: false }) })]
+  define: {
+    __SONGLIST_MIGRATIONS__: JSON.stringify(migrations),
+    'import.meta.env.SONGLIST_UPDATE_FILE': JSON.stringify(updateFile ?? '')
+  },
+  plugins: [tailwindcss(), sveltekit({ adapter: cf })]
 });

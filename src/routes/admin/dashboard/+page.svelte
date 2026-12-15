@@ -23,7 +23,7 @@
 <main class="wrap grow py-12">
   <div class="flex justify-between items-center gap-4 mb-9">
     <h1>站点管理</h1>
-    <form method="POST" action="?/logout"><button class="outline">退出</button></form>
+    <form method="POST" action="/api/admin/logout"><button class="outline">退出</button></form>
   </div>
   <section class="card">
     <h2>{data.site?.name}</h2>
@@ -52,7 +52,7 @@
       <p class="text-secondary mt-2">在其他设备上登录过？可一次结束所有会话。</p>
     </div>
     <Confirm
-      action="?/revoke"
+      action="/api/admin/logout?all=1"
       label="退出所有设备"
       description="包括当前浏览器在内，所有设备都需要重新登录。"
     />

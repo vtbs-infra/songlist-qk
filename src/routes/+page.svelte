@@ -17,7 +17,7 @@
             ? data.site.description || '这里会收录可以点唱的歌曲。'
             : '先为歌单取个名字，设置管理密码。'}
         </p>
-        {#if !data.site}<a class="primary mt-7" href={resolve('/admin')}>
+        {#if !data.site}<a class="primary mt-7" data-sveltekit-reload href={resolve('/admin')}>
             初始化歌单 <span aria-hidden="true">→</span>
           </a>{/if}
       </div>

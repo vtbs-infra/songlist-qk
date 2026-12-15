@@ -1,36 +1,13 @@
-import journal from '../../../../migrations/meta/_journal.json';
 import { database } from './client';
 
-const files = import.meta.glob<string>('/migrations/*.sql', {
-  eager: true,
-  query: '?raw',
-  import: 'default'
-});
 type Entry = { idx: number; tag: string; checksum: string };
 type Step = Entry & { statements: string[] };
 
-async function readPlan(): Promise<Step[]> {
-  if (Object.keys(files).length !== journal.entries.length)
-    throw new Error('Migration file count mismatch');
-  return Promise.all(
-    journal.entries.map(async ({ idx, tag }, position) => {
-      const source = files['/migrations/' + tag + '.sql']?.replaceAll('\r\n', '\n');
-      if (!source?.trim() || position !== idx) throw new Error('Invalid migration journal');
-      const checksum = Buffer.from(
-        await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
-      ).toString('hex');
-      // Drizzle marks SQL statement boundaries. Do not split on semicolons in SQL literals.
-      const statements = source
-        .split('--> statement-breakpoint')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (!statements.length) throw new Error('Empty migration');
-      return { idx, tag, checksum, statements };
-    })
-  );
-}
+// Vite generates this literal once per build. D1 is still verified on every migration.
+declare const __SONGLIST_MIGRATIONS__: Step[];
+const steps = __SONGLIST_MIGRATIONS__;
 
-async function applied(db: D1Database, steps: Step[]) {
+async function applied(db: D1Database) {
   const { results } = await db
     .prepare('SELECT idx, tag, checksum FROM app_migrations ORDER BY idx')
     .all<Entry>();
@@ -50,7 +27,6 @@ async function applied(db: D1Database, steps: Step[]) {
 
 export async function migrate() {
   const db = database();
-  const steps = await readPlan();
   const exists = await db
     .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='app_migrations'")
     .first();
@@ -61,7 +37,7 @@ export async function migrate() {
       )
       .run();
   }
-  let completed = await applied(db, steps);
+  let completed = await applied(db);
   while (completed < steps.length) {
     const step = steps[completed];
     // A unique ledger row claims the step in the same transaction as its DDL.
@@ -75,7 +51,7 @@ export async function migrate() {
       completed++;
     } catch (error) {
       // Another instance may already have committed exactly this step.
-      const current = await applied(db, steps);
+      const current = await applied(db);
       if (current <= completed) throw error;
       completed = current;
     }
