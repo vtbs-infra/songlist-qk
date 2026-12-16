@@ -225,8 +225,8 @@
     part = 0;
     editing = undefined;
     step--;
+    // Keep the playlist already read: going back should not fetch it again.
     if (step === 1) {
-      reset();
       status = 'ready';
       visible = true;
       rows = [];
@@ -325,7 +325,7 @@
           oninput={reset}
           placeholder="粘贴公开歌单链接或完整的分享文字"></textarea>
       </label>
-      <p class="text-secondary text-xs mt-3">也支持网易云单曲。只读取公开曲目信息，无需登录音乐平台。</p>
+      <p class="text-secondary text-xs mt-3">只读取公开曲目信息，无需登录音乐平台。</p>
       {#if partial}<p class="issue mt-3" role="alert">{partial} 可重新读取，或仅预览已读曲目。</p>{/if}
     {:else if mode === 2}
       <input
@@ -505,7 +505,7 @@
     {#if exporting || step === 1}
       {#if controller}
         <button class="secondary small" onclick={() => controller?.abort()}>取消读取</button>
-      {:else if reader && (message || partial)}
+      {:else if reader && (message || label)}
         <button
           class="secondary small"
           onclick={() => {
@@ -527,7 +527,7 @@
           ? '下载 CSV'
           : mode !== 0
             ? '解析并预览'
-            : partial
+            : label
               ? '继续预览'
               : message && reader
                 ? '重试'

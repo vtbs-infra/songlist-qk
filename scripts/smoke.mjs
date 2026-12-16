@@ -1,6 +1,5 @@
-import { songsForImport } from './experiments/onboarding.mjs';
+import { catalogFixture, songsForImport } from './fixtures.mjs';
 import { runInNewContext } from 'node:vm';
-import { catalogFixture } from './experiments/catalog.mjs';
 import { Miniflare } from 'miniflare';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

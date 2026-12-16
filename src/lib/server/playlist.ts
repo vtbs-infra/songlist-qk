@@ -1,7 +1,7 @@
 import { playlistBatch, type Page, type Query, type Track } from '../domain/playlist';
 
 export class PlaylistError extends Error {}
-const invalid = '请粘贴网易云音乐或 QQ 音乐的公开歌单链接，也支持网易云单曲';
+const invalid = '请粘贴网易云音乐或 QQ 音乐的公开歌单链接';
 const unavailable = '无法读取曲目，请检查链接及公开状态，或改用文本导入';
 const id = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
 const number = (v?: string | null) => (v && /^\d+$/.test(v) ? Number(v) : 0);
@@ -18,9 +18,9 @@ export async function resolveLink(text: string, signal: AbortSignal) {
     const qq = /^(?:i2?\.|c\d?\.)?y\.qq\.com$/.test(host);
     if (ne) {
       const target = url.hash.startsWith('#/') ? new URL(url.hash.slice(1), url.origin) : url;
-      const match = target.pathname.match(/^\/(?:m\/)?(playlist|song)(?:\/(\d+)(?:\/.*)?)?\/?$/);
-      const value = number(match?.[2] ?? target.searchParams.get('id'));
-      if (match && id(value)) return { kind: match[1], value };
+      const match = target.pathname.match(/^\/(?:m\/)?playlist(?:\/(\d+)(?:\/.*)?)?\/?$/);
+      const value = number(match?.[1] ?? target.searchParams.get('id'));
+      if (match && id(value)) return { kind: 'netease', value };
     }
     if (qq) {
       const match = path.match(
@@ -81,7 +81,7 @@ async function upstream(url: string, signal: AbortSignal, init?: RequestInit) {
   return readJson(response, 2_000_000);
 }
 
-type Artist = { name: string };
+type Artist = { name?: string | null };
 type Song = { id: number; name: string; title?: string; ar?: Artist[]; singer?: Artist[] };
 export function toTrack(s: Song): Track {
   const name = s.name?.trim() || '';
@@ -94,7 +94,7 @@ export function toTrack(s: Song): Track {
           .match(/^\((.+)\)$/u)?.[1]
       : '';
   const artist = (s.ar ?? s.singer ?? [])
-    .map((a) => a.name.trim())
+    .map((a) => (typeof a?.name === 'string' ? a.name.trim() : ''))
     .filter(Boolean)
     .join(' / ');
   return { title: suffix ? name : full, artist, version: suffix || '' };
@@ -169,7 +169,6 @@ export async function readPlaylist(q: Query): Promise<Page> {
     if ('link' in q && typeof q.link === 'string') {
       const { kind, value } = await resolveLink(q.link, signal);
       if (kind === 'qq') return qqPage(value, 0, signal);
-      if (kind === 'song') return details([value], signal);
       const data = await upstream('https://music.163.com/api/v6/playlist/detail?id=' + value, signal);
       const list = data.playlist;
       if (data.code !== 200 || !Array.isArray(list?.trackIds)) throw new PlaylistError(unavailable);

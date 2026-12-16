@@ -15,9 +15,8 @@ test('recognizes desktop, app and shared playlist URLs without requesting arbitr
     'https://y.music.163.com/m/playlist?id=123',
     'https://music.163.com/playlist/123/456/'
   ]) {
-    expect(await link(raw)).toEqual({ kind: 'playlist', value: 123 });
+    expect(await link(raw)).toEqual({ kind: 'netease', value: 123 });
   }
-  expect(await link('https://music.163.com/#/song?id=42')).toEqual({ kind: 'song', value: 42 });
   for (const raw of [
     'https://y.qq.com/n/ryqq/playlist/123',
     'https://i.y.qq.com/n2/m/share/details/taoge.html?id=123',
@@ -31,6 +30,8 @@ test('recognizes desktop, app and shared playlist URLs without requesting arbitr
     'https://163cn.tv:123/xx',
     'http://user@163cn.tv/xx',
     'https://y.qq.com/song?id=2',
+    'https://music.163.com/#/song?id=42',
+    'https://music.163.com/#/my/m/music/playlist?id=123',
     'https://music.163.com/song?id=2 https://music.163.com/song?id=3'
   ]) {
     await expect(link(raw)).rejects.toThrow();
@@ -47,7 +48,7 @@ test('checks redirect destinations at each hop and caps the body and number of r
     .mockImplementationOnce(() => Response.redirect('https://example.org/123'))
     .mockImplementation(() => Response.redirect('https://163cn.tv/loop'));
   vi.stubGlobal('fetch', fetch);
-  expect(await link('https://163cn.tv/abc')).toEqual({ kind: 'playlist', value: 789 });
+  expect(await link('https://163cn.tv/abc')).toEqual({ kind: 'netease', value: 789 });
   await expect(link('https://c6.y.qq.com/base/fcgi-bin/u?__=abc')).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(2);
   await expect(link('https://163cn.tv/abc')).rejects.toThrow();
@@ -119,4 +120,5 @@ test('QQ pages use actual offset, preserve structured versions and detect playli
   expect(reader.tracks).toEqual([{ title: '合唱', artist: '甲 / 乙', version: 'Live' }]);
   expect(JSON.parse(fetch.mock.calls[1][1].body)['music.srfDissInfo.DissInfo'].param.song_begin).toBe(1);
   expect(toTrack({ id: 9, name: 'Only You (And You Alone)' }).version).toBe('');
+  expect(toTrack({ id: 10, name: '无名', ar: [{ name: null }, { name: '乙' }] }).artist).toBe('乙');
 });
