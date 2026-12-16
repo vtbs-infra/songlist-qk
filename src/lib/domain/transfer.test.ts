@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { inferLanguage, preview, toCsv } from './transfer';
+import { inferLanguage, preview, toCsv, checkRows, previewTracks } from './transfer';
 import { cleanSettings, type Settings } from './settings';
 import type { RecordSong } from './catalog';
 
@@ -92,4 +92,34 @@ test('a 5000-song export can be read back without losing versions, hidden rows o
   expect(rows.map((r, i) => ({ ...r.song, id: String(i) }))).toEqual(
     records.map(({ tags, ...rest }) => ({ ...rest, tags: tags.join('、') }))
   );
+});
+
+test('edited previews re-check versions and duplicates without resetting manual exclusions', () => {
+  const rows = previewTracks(
+    ['原曲', '现场', '另一首'].map((title) => ({ title, artist: '甲 - 乙', version: '' })),
+    []
+  );
+  rows[2].include = false;
+  rows[1].song.title = '原曲';
+  const dup = checkRows(rows, []);
+  expect(dup[1].error).toContain('重复');
+  dup[1].song.version = 'Live';
+  const changed = checkRows(dup, []);
+  expect(changed[1].error).toBe('');
+  expect(changed[1].warning).toBeTruthy();
+  expect(changed[1].song.artist).toBe('甲 - 乙');
+  expect(changed.map((r) => r.include)).toEqual([true, false, false]);
+  const csv = preview('歌名,状态,公开性\n甲,学习中,\n乙,,隐藏', [], true);
+  expect(csv.map((r) => [r.defaultStatus, r.defaultPublic])).toEqual([
+    [false, true],
+    [true, false]
+  ]);
+  expect(checkRows(preview('歌名,公开性\n甲,错误', [], true), [])[0].error).toContain('公开性');
+});
+
+test('explicit private values stay private when applying import defaults', () => {
+  for (const value of ['隐藏', '不公开', '否', '0', 'false']) {
+    const [row] = preview('歌名,公开性\n甲,' + value, [], true);
+    expect(row).toMatchObject({ include: true, defaultPublic: false, song: { isPublic: false } });
+  }
 });

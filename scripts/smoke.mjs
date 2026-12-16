@@ -449,12 +449,14 @@ await run(async ({ db, post, get, versions, mutate, send }) => {
   const form = new FormData();
   form.set('settings', JSON.stringify({ ...settings, name: '不应保存' }));
   const batch = { job: crypto.randomUUID(), revision: 3, part: 0, songs: songsForImport(1, 1) };
-  for (const res of [
-    await save('不应写入', 3),
-    await send('/api/admin/settings', form, cookie),
-    await send('/api/admin/import', JSON.stringify(batch), cookie),
-    await post({}, cookie, '/api/admin/wishes')
+  for (const attempt of [
+    () => save('不应写入', 3),
+    () => send('/api/admin/settings', form, cookie),
+    () => send('/api/admin/import', JSON.stringify(batch), cookie),
+    () => send('/api/admin/import/playlist', '{}', cookie),
+    () => post({}, cookie, '/api/admin/wishes')
   ]) {
+    const res = await attempt();
     assert.equal(res.status, 409);
     assert.match((await res.json()).message, /重新登录/);
   }
@@ -734,6 +736,14 @@ await run(async ({ db, get, post, send, mutate }) => {
   assert.equal((await head()).settingsVersion, undefined);
   assert.equal(firstStyle(await (await get('/')).text()).theme, 'plum');
   const api = '/api/admin/import';
+  const playlist = api + '/playlist';
+  const invalid = JSON.stringify({ link: 'https://example.invalid/playlist?id=1' });
+  assert.equal((await send(playlist, invalid)).status, 401);
+  assert.equal((await send(playlist, invalid, cookie, 'https://example.invalid')).status, 403);
+  const rejected = await send(playlist, invalid, cookie);
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.headers.get('cache-control'), /no-store/);
+  assert.equal((await send(playlist, JSON.stringify({ ids: Array(101).fill(1) }), cookie)).status, 400);
   const upload = async (input, status = 200) => {
     const res = await send(api, JSON.stringify(input), cookie);
     const data = await res.json();
