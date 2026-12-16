@@ -49,5 +49,5 @@
   "imports": {
     "#lib/*": "./src/lib/*.ts"
   },
-  "version": "1.0.2-dev"
+  "version": "1.0.2"
 }
