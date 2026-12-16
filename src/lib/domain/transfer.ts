@@ -1,3 +1,4 @@
+import type { Track } from './playlist';
 import { languages, languageNames, statuses } from './options';
 import {
   normalize,
@@ -103,6 +104,9 @@ export type PreviewRow = {
   warning: string;
   inferred: boolean;
   include: boolean;
+  sourceError: string;
+  defaultStatus: boolean;
+  defaultPublic: boolean;
 };
 export function preview(source: string, known: RecordSong[], csv = false): PreviewRow[] {
   const text = source.replace(/^\uFEFF/, '');
@@ -129,10 +133,7 @@ export function preview(source: string, known: RecordSong[], csv = false): Previ
   const own = header && columns.every((name, i) => name === rows[0][i]);
   if (header) rows.shift();
   if (!rows.length || rows.length > 10000) throw new Error('每次支持 1 至 10000 首歌曲');
-  const strict = new Set(known.map(strictKey));
-  const loose = new Set(known.map((s) => looseKey(s.title)));
-  const seen = new Set<string>();
-  return rows.map((row, i) => {
+  const parsed = rows.map((row, i) => {
     const fields: string[] = [];
     row.forEach((v, n) => {
       const raw = own && v.startsWith("'") && risky.test(v.slice(1)) ? v.slice(1) : v;
@@ -170,38 +171,85 @@ export function preview(source: string, known: RecordSong[], csv = false): Previ
       tags,
       notes
     };
-    let error = '',
-      warning = '';
-    try {
-      if (row.length > (header ? indexes.length : columns.length) || (!delimiter && row.length > 2))
-        throw new Error('列数不符，请检查分隔符');
-      if (header && row.length < indexes.length) throw new Error('缺少列，请保留空单元格');
-      if (!language) throw new Error('未知语种「' + lang + '」');
-      if (!status) throw new Error('未知状态「' + state + '」');
-      if (
-        visibility &&
-        !visible &&
-        !['隐藏', '不公开', '否', '0', 'false'].includes(normalize(visibility))
-      )
-        throw new Error('未知公开性');
-      validateDraft(song);
-      const key = strictKey(song),
-        similar = looseKey(title);
-      if (strict.has(key)) throw new Error('曲库中已有');
-      if (seen.has(key)) throw new Error('文件内重复');
-      if (similar && loose.has(similar)) warning = '相似歌名，请核对';
-      loose.add(similar);
-      seen.add(key);
-    } catch (e) {
-      error = (e as Error).message;
-    }
+    let sourceError = '';
+    if (row.length > (header ? indexes.length : columns.length) || (!delimiter && row.length > 2))
+      sourceError = '列数不符，请检查分隔符';
+    else if (header && row.length < indexes.length) sourceError = '缺少列，请保留空单元格';
+    else if (!language) sourceError = '未知语种「' + lang + '」';
+    else if (!status) sourceError = '未知状态「' + state + '」';
+    else if (
+      visibility &&
+      !visible &&
+      !['隐藏', '不公开', '否', '0', 'false'].includes(normalize(visibility))
+    )
+      sourceError = '未知公开性';
     return {
       line: i + (header ? 2 : 1),
       song,
-      error,
-      warning,
+      sourceError,
       inferred: !lang,
-      include: !error && !warning
+      defaultStatus: !state,
+      defaultPublic: !visibility
     };
+  });
+  return checkRows(parsed, known);
+}
+
+export function previewTracks(tracks: Track[], known: RecordSong[]) {
+  const parsed = tracks.map(({ title, artist, version }, i) => {
+    const language = ['粤', '粤语'].includes(version)
+      ? 'yue'
+      : version === '国语'
+        ? 'zh'
+        : inferLanguage(title + artist);
+    const song: Draft = {
+      title,
+      artist,
+      version,
+      language,
+      status: 'ready',
+      isPublic: true,
+      tags: '',
+      notes: ''
+    };
+    return {
+      line: i + 1,
+      song,
+      sourceError: '',
+      inferred: true,
+      defaultStatus: true,
+      defaultPublic: true
+    };
+  });
+  return checkRows(parsed, known);
+}
+
+type InputRow = Omit<PreviewRow, 'include' | 'error' | 'warning'> & Partial<PreviewRow>;
+
+// Re-check the entire source order after editing. Keep manual choices unless a new conflict appears.
+export function checkRows(rows: InputRow[], known: RecordSong[]): PreviewRow[] {
+  const strict = new Set(known.map(strictKey));
+  const loose = new Set(known.map((s) => looseKey(s.title)));
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    let error = row.sourceError,
+      warning = '';
+    const { song } = row;
+    if (!error) {
+      try {
+        validateDraft(song);
+        const key = strictKey(song),
+          similar = looseKey(song.title);
+        if (strict.has(key)) throw new Error('曲库中已有');
+        if (seen.has(key)) throw new Error('本次导入中重复');
+        if (similar && loose.has(similar)) warning = '相似歌名，请核对';
+        loose.add(similar);
+        seen.add(key);
+      } catch (e) {
+        error = (e as Error).message;
+      }
+    }
+    const include = !error && (!warning || !!row.warning) && (row.include ?? true);
+    return { ...row, error, warning, include };
   });
 }

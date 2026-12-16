@@ -56,7 +56,7 @@ export async function listSongs(params: URLSearchParams, limit = pageSize) {
         all
           ? `SELECT id ${from}`
           : `SELECT id,title,artist,version,language,status,is_public,notes,${tagsSql} tags ${from}
-       ORDER BY title,id LIMIT ${limit} OFFSET ${offset}`
+       ORDER BY s.rowid LIMIT ${limit} OFFSET ${offset}`
       )
       .bind(...args)
   ]);
@@ -234,14 +234,15 @@ async function edit(db: D1Database, input: Mutation) {
 // Reserve room for the last record and D1's row metadata. Each part is a standalone JSON array.
 // See docs/development.md for the measured snapshot sizes and CPU.
 const partBytes = 320_000;
+// Songs keep the order they were added in: rowid grows with every insert, and updates keep it.
 const aggregate = `WITH ordered AS (
-  SELECT public_json, title, id,
-    (sum(length(CAST(public_json AS BLOB))+1) OVER (ORDER BY title,id)
+  SELECT public_json, rowid AS seq,
+    (sum(length(CAST(public_json AS BLOB))+1) OVER (ORDER BY rowid)
       -length(CAST(public_json AS BLOB))-1) / ${partBytes} AS part
   FROM songs WHERE is_public=1
 )
 INSERT INTO snapshot_parts(key,revision,part,body,created_at)
- SELECT 'catalog',?,part,'['||group_concat(public_json,',' ORDER BY title,id)||']',unixepoch()
+ SELECT 'catalog',?,part,'['||group_concat(public_json,',' ORDER BY seq)||']',unixepoch()
  FROM ordered GROUP BY part`;
 
 // A missing, stale or incomplete head fails a NOT NULL constraint before commit.

@@ -124,7 +124,7 @@ export async function upload(data: Upload) {
          SELECT json_group_array(tk.name ORDER BY tk.key)
          FROM json_each(r.value,'$[10]') jt JOIN tags tk ON tk.key=jt.value->>'key'
        ))),
-       unixepoch(),unixepoch() FROM ${staged} WHERE ${active}`
+       unixepoch(),unixepoch() FROM ${staged} WHERE ${active} ORDER BY b.part,r.key`
         )
         .bind(job),
       db

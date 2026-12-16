@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { tick } from 'svelte';
   import { languages, languageNames } from '#lib/domain/options';
   import { cleanWish } from '#lib/domain/wishes';
@@ -49,19 +50,17 @@
 </script>
 
 <dialog
-  class="modal sheet"
+  class="modal"
   bind:this={dialog}
   aria-labelledby="wish-title"
   oncancel={(e) => {
     if (busy) e.preventDefault();
   }}
 >
-  <div class="flex justify-between items-center gap-4 border-b border-hairline pb-4 mb-5">
+  <div class="modal-head">
     <div>
       <h2 id="wish-title">{sent ? '愿望已送出' : '想听哪一首？'}</h2>
-      <p class="text-sm mt-1 text-secondary">
-        {sent ? '谢谢你的推荐，主播会在后台看到。' : '可以匿名，写下你期待的歌。'}
-      </p>
+      <p>{sent ? '谢谢你的推荐，主播会在后台看到。' : '可以匿名，写下你期待的歌。'}</p>
     </div>
     <button
       type="button"
@@ -70,7 +69,7 @@
       disabled={busy}
       onclick={() => dialog.close()}
     >
-      ×
+      <Icon name="close" size={16} />
     </button>
   </div>
   {#if sent}
@@ -109,19 +108,26 @@
 </dialog>
 
 <style>
-  dialog {
-    max-height: 92dvh;
-  }
   input,
   select,
   textarea {
-    width: 100%;
     min-width: 0;
     border: 0;
     border-bottom: 1px solid var(--border-input);
     border-radius: 0;
-    padding: 9px 0;
-    background: transparent;
+    padding-inline: 0;
+    background-color: transparent;
+  }
+  select {
+    background-position: right 0 center;
+  }
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+  }
+  textarea {
+    min-height: 64px;
   }
   label {
     min-width: 0;

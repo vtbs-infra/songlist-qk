@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   import { languageName, pageSize, type Listing } from '#lib/domain/catalog';
   import { wishStatuses, type Inbox, type Wish, type WishFilter, type Match } from '#lib/domain/wishes';
@@ -130,10 +131,10 @@
   }
 </script>
 
-<div class="flex items-center flex-wrap gap-x-5 gap-y-1 border-b border-hairline">
+<div class="flex items-center flex-wrap gap-x-5 border-b border-hairline">
   {#each filters as current (current)}
     <button
-      class="tab"
+      class="tab text-xs"
       disabled={busy}
       aria-pressed={filter === current}
       onclick={() => {
@@ -141,11 +142,11 @@
         void load(current, 1);
       }}
     >
-      {wishStatuses[current]} <span class="font-mono text-xs">{result?.counts[current] ?? '–'}</span>
+      {wishStatuses[current]}<span class="count">{result?.counts[current] ?? '–'}</span>
     </button>
   {/each}
   <button
-    class="ml-auto min-h-11 text-accent text-sm"
+    class="ml-auto pb-2 text-xs text-accent hover:opacity-80"
     disabled={busy}
     onclick={() => {
       notice = '';
@@ -158,100 +159,102 @@
 {#if !enabled}<p class="mt-5 text-secondary text-sm">
     愿望单已关闭，仍可处理已有愿望。<button class="text-accent" onclick={settings}>前往页面设置</button>
   </p>{/if}
-{#if result?.rows.some((wish) => wish.status === 'pending')}<p class="text-muted text-sm mt-4">
+{#if result?.rows.some((wish) => wish.status === 'pending')}<p class="text-muted text-xs mt-4">
     接受新歌后会公开显示为「学习中」。已收录的曲目只做关联，保留原有状态。
   </p>{/if}
 {#if problem}<p class="mt-4" role="alert">{problem}</p>{/if}
-{#if notice}<p class="mt-4 text-accent" role="status">{notice}</p>{/if}
+{#if notice}<p class="mt-4 text-accent text-sm" role="status">{notice}</p>{/if}
 {#if result}
   {#each result.rows as wish (wish.id)}
-    <article class="flex flex-wrap gap-4 items-center justify-between py-6 border-b border-hairline">
+    <article
+      class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 py-5 border-b border-hairline"
+    >
       <div class="copy grow">
-        <div class="flex items-baseline flex-wrap gap-x-3 gap-y-1">
+        <div class="flex items-baseline flex-wrap gap-x-2.5 gap-y-1">
           <h3>{wish.title}</h3>
-          <span class="text-secondary text-sm">
+          <span class="text-secondary text-xs">
             {[wish.artist, wish.language ? languageName(wish.language) : ''].filter(Boolean).join(' · ')}
           </span>
-          <span class="text-sm" class:text-accent={wish.status === 'pending'}>
-            {wishStatuses[wish.status]}
-          </span>
+          <span class="text-xs state" data-status={wish.status}>{wishStatuses[wish.status]}</span>
         </div>
-        {#if wish.message}<p class="mt-2 whitespace-pre-wrap">{wish.message}</p>{/if}
-        <p class="text-muted text-sm mt-2">
-          {wish.nickname || '匿名'}&emsp;·&emsp;<time
+        {#if wish.message}<p class="mt-1.5 max-w-2xl text-sm text-secondary whitespace-pre-wrap">
+            {wish.message}
+          </p>{/if}
+        <p class="flex flex-wrap gap-x-3 text-muted text-xs mt-1.5">
+          <span>{wish.nickname || '匿名'}</span><span aria-hidden="true">·</span><time
+            class="font-mono"
             datetime={new Date(wish.createdAt * 1000).toISOString()}
           >
             {date.format(wish.createdAt * 1000)}
           </time>
         </p>
-        {#if wish.status === 'accepted'}<p class="mt-2 text-secondary text-sm">
+        {#if wish.status === 'accepted'}<p class="mt-1.5 text-secondary text-xs">
             {wish.songTitle
               ? '已关联 ' +
                 [wish.songTitle, wish.songArtist, wish.songVersion].filter(Boolean).join(' · ')
               : '原关联曲目已删除'}
           </p>{/if}
       </div>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
         {#if wish.status === 'pending'}
-          <button class="primary" disabled={busy} onclick={() => review(wish, 'accept')}>
-            ✓ 接受并加入学习中
+          <button class="primary small" disabled={busy} onclick={() => review(wish, 'accept')}>
+            <Icon name="check" size={14} />接受并加入学习中
           </button>
-          <button class="outline" disabled={busy} onclick={() => show(wish, 'link')}>关联已有</button>
-          <button class="outline" disabled={busy} onclick={() => review(wish, 'refuse')}>
+          <button class="secondary small" disabled={busy} onclick={() => show(wish, 'link')}>
+            关联已有
+          </button>
+          <button class="secondary small" disabled={busy} onclick={() => review(wish, 'refuse')}>
             暂不采纳
           </button>
         {/if}
         <button
-          class="icon-btn"
+          class="icon-btn delete"
           disabled={busy}
           aria-label={'删除愿望 ' + wish.title}
           title="删除愿望"
           onclick={() => show(wish, 'delete')}
         >
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            fill="none"
-            stroke-width="1.6"
-            aria-hidden="true"
-          >
-            <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
-          </svg>
+          <Icon name="trash" size={15} />
         </button>
       </div>
     </article>
   {:else}
-    <p class="text-center text-muted py-16">
-      {filter === 'all' ? '还没有收到愿望' : '暂无' + wishStatuses[filter] + '的愿望'}
-    </p>
+    <div class="text-center py-16 border-b border-hairline">
+      <h3 class="empty">
+        {filter === 'all' ? '还没有收到愿望' : '暂无' + wishStatuses[filter] + '的愿望'}
+      </h3>
+      <p class="mt-1.5 text-xs text-muted">观众在公开页面写下的愿望会出现在这里。</p>
+    </div>
   {/each}
   <Pager {page} count={result.counts[filter]} label="愿望单分页" change={(n) => load(filter, n)} />
-{:else if busy}<p class="py-10 text-center text-secondary" role="status">正在读取愿望…</p>{/if}
+{:else if busy}<p class="py-10 text-center text-secondary text-sm" role="status">正在读取愿望…</p>{/if}
 
 <dialog
-  class="modal sheet"
+  class="modal"
   bind:this={dialog}
   aria-labelledby="review-title"
   oncancel={(e) => {
     if (busy) e.preventDefault();
   }}
 >
-  <div class="flex items-center justify-between mb-4">
-    <h2 id="review-title">
-      {mode === 'delete' ? '删除愿望？' : mode === 'choose' ? '曲库里有相似的歌' : '关联已有曲目'}
-    </h2>
-    <button class="icon-btn" disabled={busy} aria-label="关闭" onclick={() => dialog.close()}>×</button>
+  <div class="modal-head">
+    <div>
+      <h2 id="review-title">
+        {mode === 'delete' ? '删除愿望？' : mode === 'choose' ? '曲库里有相似的歌' : '关联已有曲目'}
+      </h2>
+      {#if active}<p>《{active.title}》{active.artist}</p>{/if}
+    </div>
+    <button class="icon-btn" disabled={busy} aria-label="关闭" onclick={() => dialog.close()}>
+      <Icon name="close" size={16} />
+    </button>
   </div>
   {#if active}
     {@const selected = active}
-    <p class="mb-3">《{selected.title}》{selected.artist}</p>
     {#if mode === 'delete'}
       <p class="text-secondary">删除后无法恢复。已关联的曲目会保留。</p>
       <div class="mt-6 flex justify-end gap-3">
-        <button class="outline" disabled={busy} onclick={() => dialog.close()}>取消</button>
-        <button class="primary" disabled={busy} onclick={() => review(selected, 'delete')}>
+        <button class="secondary small" disabled={busy} onclick={() => dialog.close()}>取消</button>
+        <button class="danger small" disabled={busy} onclick={() => review(selected, 'delete')}>
           确认删除
         </button>
       </div>
@@ -271,7 +274,7 @@
           maxlength="256"
           disabled={busy}
         />
-        <button class="outline shrink-0" disabled={busy}>搜索</button>
+        <button class="secondary shrink-0 min-h-10" disabled={busy}>搜索</button>
       </form>
       {#each choices as song (song.id)}
         <button
@@ -284,7 +287,7 @@
               ? ''
               : '（隐藏）'}
           </span>
-          <span class="text-accent text-sm shrink-0">关联</span>
+          <span class="text-accent text-xs shrink-0">关联</span>
         </button>
       {:else}{#if !busy}<p class="text-muted my-5">未找到匹配的曲目</p>{/if}{/each}
       {#if mode === 'link'}<Pager
@@ -294,7 +297,7 @@
           change={search}
         />{/if}
       {#if mode === 'choose'}<button
-          class="outline mt-6 w-full"
+          class="secondary small mt-6 w-full"
           disabled={busy}
           onclick={() => review(selected, 'accept')}
         >
@@ -307,17 +310,33 @@
 
 <style>
   .copy {
-    flex-basis: min(100%, 320px);
     min-width: 0;
     overflow-wrap: anywhere;
   }
   h3 {
-    font-size: 18px;
-    font-weight: 600;
+    font-family: inherit;
+    font-size: 16px;
   }
-  article .outline,
-  article .primary {
-    padding: 8px 12px;
+  .empty {
+    font-family: var(--title);
+    font-size: 18px;
+  }
+  .state {
+    color: var(--text-muted);
+  }
+  .state[data-status='pending'] {
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .state[data-status='accepted'] {
+    color: var(--success);
+  }
+  .delete:hover:enabled {
+    color: var(--danger);
+  }
+  .match {
+    font-size: 14px;
+    transition: background-color 120ms ease;
   }
   .match:hover {
     background: var(--bg-subtle);

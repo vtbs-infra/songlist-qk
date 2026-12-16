@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   let {
     value,
     change,
@@ -22,28 +23,21 @@
 
 <svelte:window onkeydown={shortcut} />
 <div class="search">
-  <svg
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.6"
-  >
-    <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
-  </svg>
+  <Icon name="search" size={16} />
   <input
     bind:this={input}
     {disabled}
     {value}
+    type="search"
     aria-label="搜索歌名、原唱、版本或标签"
     placeholder="搜索歌名、歌手或标签…"
     oninput={(e) => change(e.currentTarget.value)}
     maxlength="256"
+    autocomplete="off"
   />
   {#if value}
     <button
+      class="icon-btn"
       aria-label="清空搜索"
       {disabled}
       onclick={() => {
@@ -51,9 +45,9 @@
         input.focus();
       }}
     >
-      ×
+      <Icon name="close" size={14} />
     </button>
-  {:else}<kbd class="hidden md:block font-mono text-xs">/</kbd>{/if}
+  {:else}<kbd class="max-md:hidden font-mono">/</kbd>{/if}
 </div>
 
 <style>
@@ -63,32 +57,48 @@
     gap: 10px;
     min-width: 0;
     flex: 1;
+    height: 44px;
     color: var(--text-muted);
     border-bottom: 1px solid var(--border-hairline);
+    transition: border-color 120ms ease;
   }
   .search:focus-within {
     border-color: var(--accent);
   }
-  input {
-    outline: none;
-    min-width: 0;
-    padding: 11px 0;
-    border: 0;
-    background: transparent;
-    color: var(--text-primary);
-  }
-  svg,
-  button {
+  .search :global(svg) {
     flex: none;
   }
-  button {
-    font-size: 22px;
-    width: 32px;
-    height: 42px;
+  input {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    appearance: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 16px;
+  }
+  input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    margin-right: -4px;
   }
   kbd {
-    padding: 2px 7px;
+    padding: 1px 6px;
     border: 1px solid var(--border-hairline);
-    border-radius: 3px;
+    border-radius: var(--image);
+    font-size: 11px;
+  }
+  @media (min-width: 768px) {
+    input {
+      font-size: 15px;
+    }
   }
 </style>

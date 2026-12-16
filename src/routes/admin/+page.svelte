@@ -47,18 +47,18 @@
   <title>{data.setup ? '初始化歌单' : '进入管理后台'} · {data.site?.name || 'songlist-qk'}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
-<main class="grow grid place-items-center px-5 py-12">
+<main class="grow grid place-items-center px-5 py-14">
   <section>
     <Mark small />
-    {#if data.setup && !data.site}<span class="font-mono text-accent text-sm mt-4 block">
+    {#if data.setup && !data.site}<span class="font-mono text-accent text-xs mt-4 block">
         01 / 03
       </span>{/if}
     <h1>{data.setup ? (data.site ? '重设管理密码' : '初始化歌单') : '进入管理后台'}</h1>
-    <p class="text-secondary mt-3">
+    <p class="text-secondary text-sm mt-1.5">
       {data.setup ? '请妥善保管密码，今后管理歌单时需要使用。' : '仅限管理员。请使用设置的密码登录。'}
     </p>
     <noscript>请启用 JavaScript 后再登录。</noscript>
-    <form method="POST" onsubmit={submit} class="grid gap-5 mt-8">
+    <form method="POST" onsubmit={submit} class="grid gap-6 mt-7">
       <input type="hidden" name="action" value={data.setup ? 'setup' : 'login'} />
       <input type="hidden" name="salt" value={data.salt} />
       {#if data.setup}
@@ -108,12 +108,27 @@
 
 <style>
   section {
-    width: min(100%, 420px);
-    padding-block: 36px;
+    width: min(100%, 380px);
+    padding-block: 40px;
     border-block: 1px solid var(--border-hairline);
   }
   h1 {
-    font-size: 30px;
-    margin-top: 18px;
+    margin-top: 20px;
+    font-size: 24px;
+    font-weight: 500;
+  }
+  input {
+    padding-inline: 0;
+    border-width: 0 0 1px;
+    border-color: var(--border-hairline);
+    border-radius: 0;
+    background-color: transparent;
+    min-height: 44px;
+  }
+  input:focus {
+    outline: none;
+  }
+  input[readonly] {
+    color: var(--text-secondary);
   }
 </style>

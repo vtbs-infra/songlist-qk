@@ -52,7 +52,6 @@ export const songs = sqliteTable(
     updatedAt: integer('updated_at').notNull()
   },
   (t) => [
-    index('songs_title').on(t.title, t.id),
     index('songs_loose').on(t.looseKey),
     check(
       'valid_song',
