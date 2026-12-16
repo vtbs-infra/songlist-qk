@@ -35,7 +35,7 @@ CI 在向 `dev`、`main` 推送和提交 PR 时运行 `npm run verify`，只在�
 | `migrations` | Drizzle 生成的 SQL 和快照 |
 | `ops/update.yml` | 部署者的自动更新调用文件模板，后台引导直接读取它 |
 | `.github/workflows` | `ci.yml` 和供部署者调用的 `sync.yml` |
-| `scripts` | `smoke.mjs` 集成测试及其测试数据 `fixtures.mjs`、`test-sync.sh` 同步演练、`bundle.mjs` 包体检查 |
+| `scripts` | `smoke.mjs` 集成测试及其测试数据 `fixtures.mjs`、`test-sync.sh` 同步演练、`bundle.mjs` 检查 Worker 包和首页首屏下载量 |
 
 ## 平台约束
 
@@ -51,7 +51,7 @@ CI 在向 `dev`、`main` 推送和提交 PR 时运行 `npm run verify`，只在�
 ### 页面
 
 - **首页由 Hook 直接返回。** 构建时预渲染首页并关闭组件 SSR，把 `index.html` 改名为 `_shell.html`，同时从适配器的预渲染列表中去掉 `/`，否则适配器会在 Hook 之前直接返回静态文件。生产环境中，Hook 并行读取 ASSETS 里的 `_shell` 和 D1 里的公开状态，转义 `<` 后注入页面，以 `no-store` 直接返回，不调用 `resolve()`。开发环境改用 `transformPageChunk` 注入。这一做法依赖 adapter-cloudflare 的输出结构，升级 SvelteKit 或适配器后必须复测首页。
-- **首屏。** `app.html` 的脚本在首次绘制前应用主题、明暗、字体、圆角和浏览器主题色，访客自己的明暗选择优先。同一个脚本在应用代码加载前预取前两片快照。
+- **首屏。** `app.html` 的脚本在首次绘制前应用主题、明暗、字体、圆角和浏览器主题色，访客自己的明暗选择优先。同一个脚本在应用代码加载前预取前两片快照。标题宋体（Newsreader 和思源宋体）的样式表单独打包，只在标题用宋体时由根布局按需加载，不要在全局 CSS 里引入。
 - **首页及其父级布局不能有服务端 load**，否则浏览器启动时会多请求一次 `/__data.json`。首页也不单独请求站点设置。前台和后台之间的链接加 `data-sveltekit-reload`，跨区域跳转都完整加载页面。
 - **后台**预渲染为静态页面，所有数据走 `/api/admin/*`。页面里不放密码派生值、校验值或会话令牌。
 

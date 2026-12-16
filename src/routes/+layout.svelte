@@ -16,6 +16,8 @@
 
   $effect(() => {
     if (style) window.dispatchEvent(new Event('songlist-style'));
+    // app.html has just applied the style. Serif titles need their own stylesheet.
+    if (document.documentElement.dataset.font !== 'sans') void import('../lib/styles/serif.css');
   });
   function flip() {
     const root = document.documentElement;

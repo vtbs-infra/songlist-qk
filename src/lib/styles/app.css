@@ -1,9 +1,7 @@
 @import 'tailwindcss' source(none);
 @source "../../routes";
 @source "../components";
-@import '@fontsource-variable/newsreader';
 @import '@fontsource-variable/source-sans-3';
-@import '@fontsource/noto-serif-sc/600.css';
 @import '@fontsource/ibm-plex-mono/latin-400.css';
 @import './themes.css';
 

@@ -1,0 +1,3 @@
+/* Serif title fonts. Loaded on demand, so they never block the first paint. */
+@import '@fontsource-variable/newsreader';
+@import '@fontsource/noto-serif-sc/600.css';

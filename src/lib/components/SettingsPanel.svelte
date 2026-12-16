@@ -13,6 +13,10 @@
     $props();
   let saved = $state.raw(untrack(() => initial));
   let form = $state(untrack(() => ({ ...initial })));
+  // The preview can show serif titles even when the site uses sans.
+  $effect(() => {
+    if (form.font === 'serif') void import('../styles/serif.css');
+  });
   let uploading = $state(false);
   let busy = $state(false);
   let status = $state('');
