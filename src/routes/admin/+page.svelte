@@ -99,7 +99,7 @@
         </label>
       {/if}
       {#if message}<p role="alert">{message}</p>{/if}
-      <button class="primary mt-1" disabled={busy}>
+      <button class="btn-primary mt-1" disabled={busy}>
         {busy ? '正在验证…' : data.setup ? (data.site ? '重设密码' : '下一步 · 选择样式') : '登录'}
       </button>
     </form>

@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Dialog from './Dialog.svelte';
+  import Tab from './Tab.svelte';
   import { onMount } from 'svelte';
   import { languageName, pageSize, type Listing } from '#lib/domain/catalog';
   import { wishStatuses, type Inbox, type Wish, type WishFilter, type Match } from '#lib/domain/wishes';
@@ -20,7 +22,7 @@
   let busy = $state(false);
   let problem = $state('');
   let notice = $state('');
-  let dialog: HTMLDialogElement;
+  let dialog: Dialog;
   let active = $state.raw<Wish>();
   let mode = $state<'delete' | 'choose' | 'link'>('choose');
   let choices = $state.raw<Match[]>([]);
@@ -89,7 +91,7 @@
       choices = data.songs;
       searchTotal = data.count;
       searchPage = n;
-      dialog.scrollTop = 0;
+      dialog.scrollToTop();
     } catch (e) {
       problem = (e as Error).message;
     } finally {
@@ -105,7 +107,7 @@
         id: wish.id,
         action,
         songId,
-        confirmed: action === 'accept' && dialog.open
+        confirmed: action === 'accept' && dialog.isOpen()
       });
       if (data.result === 'choose') {
         show(wish, 'choose', data.matches);
@@ -133,17 +135,18 @@
 
 <div class="flex items-center flex-wrap gap-x-5 border-b border-hairline">
   {#each filters as current (current)}
-    <button
-      class="tab text-xs"
+    <Tab
+      class="text-xs"
       disabled={busy}
-      aria-pressed={filter === current}
+      pressed={filter === current}
       onclick={() => {
         notice = '';
         void load(current, 1);
       }}
+      count={result?.counts[current] ?? '–'}
     >
-      {wishStatuses[current]}<span class="count">{result?.counts[current] ?? '–'}</span>
-    </button>
+      {wishStatuses[current]}
+    </Tab>
   {/each}
   <button
     class="ml-auto pb-2 text-xs text-accent hover:opacity-80"
@@ -197,18 +200,18 @@
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
         {#if wish.status === 'pending'}
-          <button class="primary small" disabled={busy} onclick={() => review(wish, 'accept')}>
+          <button class="btn-primary btn-sm" disabled={busy} onclick={() => review(wish, 'accept')}>
             <Icon name="check" size={14} />接受并加入学习中
           </button>
-          <button class="secondary small" disabled={busy} onclick={() => show(wish, 'link')}>
+          <button class="btn-secondary btn-sm" disabled={busy} onclick={() => show(wish, 'link')}>
             关联已有
           </button>
-          <button class="secondary small" disabled={busy} onclick={() => review(wish, 'refuse')}>
+          <button class="btn-secondary btn-sm" disabled={busy} onclick={() => review(wish, 'refuse')}>
             暂不采纳
           </button>
         {/if}
         <button
-          class="icon-btn delete"
+          class="btn-icon delete"
           disabled={busy}
           aria-label={'删除愿望 ' + wish.title}
           title="删除愿望"
@@ -229,32 +232,19 @@
   <Pager {page} count={result.counts[filter]} label="愿望单分页" change={(n) => load(filter, n)} />
 {:else if busy}<p class="py-10 text-center text-secondary text-sm" role="status">正在读取愿望…</p>{/if}
 
-<dialog
-  class="modal"
+<Dialog
   bind:this={dialog}
-  aria-labelledby="review-title"
-  oncancel={(e) => {
-    if (busy) e.preventDefault();
-  }}
+  title={mode === 'delete' ? '删除愿望？' : mode === 'choose' ? '曲库里有相似的歌' : '关联已有曲目'}
+  description={active ? '《' + active.title + '》' + active.artist : undefined}
+  locked={busy}
 >
-  <div class="modal-head">
-    <div>
-      <h2 id="review-title">
-        {mode === 'delete' ? '删除愿望？' : mode === 'choose' ? '曲库里有相似的歌' : '关联已有曲目'}
-      </h2>
-      {#if active}<p>《{active.title}》{active.artist}</p>{/if}
-    </div>
-    <button class="icon-btn" disabled={busy} aria-label="关闭" onclick={() => dialog.close()}>
-      <Icon name="close" size={16} />
-    </button>
-  </div>
   {#if active}
     {@const selected = active}
     {#if mode === 'delete'}
       <p class="text-secondary">删除后无法恢复。已关联的曲目会保留。</p>
       <div class="mt-6 flex justify-end gap-3">
-        <button class="secondary small" disabled={busy} onclick={() => dialog.close()}>取消</button>
-        <button class="danger small" disabled={busy} onclick={() => review(selected, 'delete')}>
+        <button class="btn-secondary btn-sm" disabled={busy} onclick={() => dialog.close()}>取消</button>
+        <button class="btn-danger btn-sm" disabled={busy} onclick={() => review(selected, 'delete')}>
           确认删除
         </button>
       </div>
@@ -274,7 +264,7 @@
           maxlength="256"
           disabled={busy}
         />
-        <button class="secondary shrink-0 min-h-10" disabled={busy}>搜索</button>
+        <button class="btn-secondary shrink-0 min-h-10" disabled={busy}>搜索</button>
       </form>
       {#each choices as song (song.id)}
         <button
@@ -297,7 +287,7 @@
           change={search}
         />{/if}
       {#if mode === 'choose'}<button
-          class="secondary small mt-6 w-full"
+          class="btn-secondary btn-sm mt-6 w-full"
           disabled={busy}
           onclick={() => review(selected, 'accept')}
         >
@@ -306,7 +296,7 @@
     {/if}
   {/if}
   {#if problem}<p class="mt-4" role="alert">{problem}</p>{/if}
-</dialog>
+</Dialog>
 
 <style>
   .copy {

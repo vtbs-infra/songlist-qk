@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Dialog from './Dialog.svelte';
+  import Tab from './Tab.svelte';
   import { languages, statuses } from '#lib/domain/options';
   import {
     languageName,
@@ -21,7 +23,7 @@
   import Pager from './Pager.svelte';
 
   let { complete }: { complete: () => void } = $props();
-  let dialog: HTMLDialogElement;
+  let dialog: Dialog;
   let fileInput = $state<HTMLInputElement>();
   let step = $state(1);
   const sources = ['歌单链接', '粘贴文本', '上传 CSV'];
@@ -205,7 +207,7 @@
           ? previewTracks(reader.tracks, songs)
           : preview(source, songs, mode === 2);
       defaults();
-      dialog.scrollTop = 0;
+      dialog.scrollToTop();
       filter = 'all';
       page = 1;
       step = 2;
@@ -239,7 +241,7 @@
   }
   function flip(n: number) {
     page = n;
-    dialog.scrollTop = 0;
+    dialog.scrollToTop();
   }
   async function submit() {
     if (busy || !chosen.length) return;
@@ -268,41 +270,28 @@
   }
 </script>
 
-<dialog
-  class="modal"
-  class:wide={step === 2}
+{#snippet progressNote()}
+  <span class="font-mono">步骤 0{step} / 03</span>&emsp;{['', '选择来源', '预览与检查', '确认导入'][
+    step
+  ]}
+{/snippet}
+
+<Dialog
   bind:this={dialog}
-  aria-labelledby="transfer-title"
-  oncancel={(e) => {
-    e.preventDefault();
-    close();
-  }}
+  title={exporting ? '导出歌单' : step === 4 ? '导入完成' : '导入歌单'}
+  description={!exporting && step !== 4 ? progressNote : undefined}
+  size={step === 2 ? 'wide' : undefined}
+  locked={busy && !controller}
+  dismiss={close}
 >
-  <div class="modal-head">
-    <div>
-      <h2 id="transfer-title">{exporting ? '导出歌单' : step === 4 ? '导入完成' : '导入歌单'}</h2>
-      {#if !exporting && step !== 4}<p>
-          <span class="font-mono">步骤 0{step} / 03</span>&emsp;{[
-            '',
-            '选择来源',
-            '预览与检查',
-            '确认导入'
-          ][step]}
-        </p>{/if}
-    </div>
-    <button class="icon-btn" aria-label="关闭" disabled={busy && !controller} onclick={close}>
-      <Icon name="close" size={16} />
-    </button>
-  </div>
   {#if exporting}
     <p class="text-sm">导出全部曲目，包含隐藏歌曲、标签与后台备注。请妥善保管文件。</p>
   {:else if step === 1}
     <div class="flex gap-5 border-b border-hairline mb-5">
       {#each sources as name, i (name)}
-        <button
-          class="tab"
+        <Tab
           disabled={busy}
-          aria-pressed={mode === i}
+          pressed={mode === i}
           onclick={() => {
             if (mode !== i) {
               reset();
@@ -312,7 +301,7 @@
           }}
         >
           {name}
-        </button>
+        </Tab>
       {/each}
     </div>
     {#if mode === 0}
@@ -336,7 +325,7 @@
         bind:this={fileInput}
         onchange={readFile}
       />
-      <button class="secondary w-full" disabled={busy} onclick={() => fileInput?.click()}>
+      <button class="btn-secondary w-full" disabled={busy} onclick={() => fileInput?.click()}>
         <Icon name="upload" size={14} />{filename || '选择 UTF-8 编码的 CSV 文件'}
       </button>
     {:else}
@@ -386,30 +375,30 @@
         </p>{/if}
     {/if}
     <div class="flex flex-wrap gap-x-5 border-b border-hairline mb-4">
-      <button
-        class="tab"
+      <Tab
         disabled={!!editing}
-        aria-pressed={filter === 'all'}
+        pressed={filter === 'all'}
         onclick={() => changeFilter('all')}
+        count={rows.length}
       >
-        全部<span class="count">{rows.length}</span>
-      </button>
-      <button
-        class="tab"
+        全部
+      </Tab>
+      <Tab
         disabled={!!editing}
-        aria-pressed={filter === 'errors'}
+        pressed={filter === 'errors'}
         onclick={() => changeFilter('errors')}
+        count={errors.length}
       >
-        无法导入<span class="count">{errors.length}</span>
-      </button>
-      <button
-        class="tab"
+        无法导入
+      </Tab>
+      <Tab
         disabled={!!editing}
-        aria-pressed={filter === 'warnings'}
+        pressed={filter === 'warnings'}
         onclick={() => changeFilter('warnings')}
+        count={warnings.length}
       >
-        需核对<span class="count">{warnings.length}</span>
-      </button>
+        需核对
+      </Tab>
     </div>
     <p class="text-secondary text-xs">
       重复或无效的行会跳过。相似曲目请核对后勾选。语种标有「推断」的曲目请检查，尤其是粤语和日语。
@@ -459,7 +448,7 @@
           {#if r.error || r.warning}<p class="issue">{r.error || r.warning}</p>{/if}
         </div>
         <button
-          class="link text-sm"
+          class="btn-link text-sm"
           disabled={!!r.sourceError || (!!editing && editing !== r)}
           aria-label={'编辑第 ' + r.line + ' 行'}
           aria-expanded={editing === r}
@@ -501,13 +490,13 @@
   {#if partial && step > 1}<p class="issue mt-2">{partial}</p>{/if}
   {#if progress}<p class="mt-4 text-accent text-sm" role="status">{progress}</p>{/if}
   {#if message}<p class="mt-4" role="alert">{message}</p>{/if}
-  <div class="actions flex flex-wrap justify-end gap-3 pt-4 mt-6 border-t border-hairline">
+  {#snippet footer()}
     {#if exporting || step === 1}
       {#if controller}
-        <button class="secondary small" onclick={() => controller?.abort()}>取消读取</button>
+        <button class="btn-secondary btn-sm" onclick={() => controller?.abort()}>取消读取</button>
       {:else if reader && (message || label)}
         <button
-          class="secondary small"
+          class="btn-secondary btn-sm"
           onclick={() => {
             reset();
             void prepare();
@@ -516,10 +505,10 @@
           重新读取
         </button>
       {:else}
-        <button class="secondary small" disabled={busy} onclick={close}>关闭</button>
+        <button class="btn-secondary btn-sm" disabled={busy} onclick={close}>关闭</button>
       {/if}
       <button
-        class="primary small"
+        class="btn-primary btn-sm"
         disabled={busy || (!exporting && !source.trim())}
         onclick={() => prepare()}
       >
@@ -534,9 +523,9 @@
                 : '读取歌单'}
       </button>
     {:else if step === 2 && editing && draft}
-      <button class="secondary small" onclick={() => (editing = undefined)}>取消</button>
+      <button class="btn-secondary btn-sm" onclick={() => (editing = undefined)}>取消</button>
       <button
-        class="primary small"
+        class="btn-primary btn-sm"
         disabled={!draft.title.trim()}
         onclick={() => {
           if (editing && draft) saveEdit(editing, draft);
@@ -545,13 +534,13 @@
         应用修改
       </button>
     {:else if step === 2}
-      <button class="secondary small" disabled={busy} onclick={back}>上一步</button>
-      <button class="primary small" disabled={!chosen.length || busy} onclick={() => (step = 3)}>
+      <button class="btn-secondary btn-sm" disabled={busy} onclick={back}>上一步</button>
+      <button class="btn-primary btn-sm" disabled={!chosen.length || busy} onclick={() => (step = 3)}>
         下一步 · {chosen.length} 首
       </button>
     {:else if step === 3}
       <button
-        class="secondary small"
+        class="btn-secondary btn-sm"
         disabled={busy}
         onclick={() => {
           if (job) {
@@ -561,23 +550,14 @@
       >
         {job ? '重新预览' : '上一步'}
       </button>
-      <button class="primary small" disabled={busy} onclick={submit}>
+      <button class="btn-primary btn-sm" disabled={busy} onclick={submit}>
         {busy ? '正在导入…' : job ? '重试' : '确认导入'}
       </button>
-    {:else}<button class="primary small" onclick={close}>完成</button>{/if}
-  </div>
-</dialog>
+    {:else}<button class="btn-primary btn-sm" onclick={close}>完成</button>{/if}
+  {/snippet}
+</Dialog>
 
 <style>
-  @media (min-width: 768px) {
-    .wide {
-      width: 720px;
-    }
-  }
-  .modal {
-    padding-bottom: 0;
-    scroll-padding-block: 95px 80px;
-  }
   .editor label {
     min-width: 0;
   }
@@ -610,12 +590,6 @@
     padding: 12px;
     border-radius: var(--control);
     background: var(--bg-subtle);
-  }
-  .actions {
-    padding-bottom: calc(16px + env(safe-area-inset-bottom));
-    background: var(--bg-surface);
-    position: sticky;
-    bottom: 0;
   }
   @media (max-width: 600px) {
     .row {

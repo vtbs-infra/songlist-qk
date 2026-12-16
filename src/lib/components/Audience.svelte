@@ -16,6 +16,10 @@
   import SongSearch from './SongSearch.svelte';
   import Pager from './Pager.svelte';
   import Icon from './Icon.svelte';
+  import Dialog from './Dialog.svelte';
+  import SongRow from './SongRow.svelte';
+  import InlineSelect from './InlineSelect.svelte';
+  import Tab from './Tab.svelte';
   import Mark from './Mark.svelte';
   import Status from './Status.svelte';
   let { songs, template, wish }: { songs: Song[]; template: string; wish?: (name: string) => void } =
@@ -27,8 +31,8 @@
   let page = $state(1);
   let random = $state.raw<Song>();
   let tools: HTMLDivElement;
-  let filters: HTMLDialogElement;
-  let manual: HTMLDialogElement;
+  let filters: Dialog;
+  let manual: Dialog;
   let fallback: HTMLInputElement;
   let more = $state(false);
   let copied = $state('');
@@ -87,7 +91,7 @@
   onDestroy(() => clearTimeout(hide));
 </script>
 
-<div class="song-tools" bind:this={tools}>
+<div class="song-tools scroll-mt-16" bind:this={tools}>
   <div class="bar">
     <SongSearch
       value={query}
@@ -97,7 +101,7 @@
       }}
     />
     <button
-      class="secondary small md:hidden"
+      class="btn-secondary btn-sm md:hidden"
       class:filtered
       aria-label={'打开筛选' + (filtered ? '，已选 ' + filtered + ' 项' : '')}
       onclick={() => filters.showModal()}
@@ -105,14 +109,14 @@
       <Icon name="sliders" size={14} />筛选{filtered ? ' ' + filtered : ''}
     </button>
     <button
-      class="ghost small px-2 md:hidden"
+      class="btn-ghost btn-sm px-2 md:hidden"
       disabled={!playable}
       onclick={() => (random = pickSong(matched, random))}
     >
       随机
     </button>
     <button
-      class="link shrink-0 max-md:hidden"
+      class="btn-link shrink-0 max-md:hidden"
       disabled={!playable}
       onclick={() => (random = pickSong(matched, random))}
     >
@@ -121,51 +125,43 @@
   </div>
   <div class="max-md:hidden flex items-center justify-between gap-4 mt-3">
     <div class="flex items-center flex-wrap gap-x-5">
-      <button
-        class="tab"
-        aria-pressed={!language}
+      <Tab
+        pressed={!language}
         onclick={() => {
           language = '';
           reset();
         }}
       >
         全部
-      </button>
+      </Tab>
       {#each available as code (code)}
-        <button
-          class="tab"
-          aria-pressed={language === code}
+        <Tab
+          pressed={language === code}
           onclick={() => {
             language = code;
             reset();
           }}
         >
           {languageName(code)}
-        </button>
+        </Tab>
       {/each}
     </div>
     <div class="flex items-center gap-4 pb-1.5 shrink-0">
-      <select
-        class="inline-select"
-        class:active={status}
-        aria-label="按状态筛选"
-        bind:value={status}
-        onchange={reset}
-      >
+      <InlineSelect active={!!status} label="按状态筛选" bind:value={status} onchange={reset}>
         <option value="">全部状态</option>
         {#each statuses as code (code)}<option value={code}>{statusNames[code]}</option>{/each}
-      </select>
+      </InlineSelect>
       {#if tags.length}
-        <select
-          class="inline-select max-w-36"
-          class:active={tag}
-          aria-label="按标签筛选"
+        <InlineSelect
+          class="max-w-36"
+          active={!!tag}
+          label="按标签筛选"
           bind:value={tag}
           onchange={reset}
         >
           <option value="">全部标签</option>
           {#each tags as label (label)}<option value={label}>{label}</option>{/each}
-        </select>
+        </InlineSelect>
       {/if}
       <span class="font-mono text-xs text-muted">{matched.length}</span>
       {#if active}<button class="text-xs text-accent hover:opacity-80" onclick={clear}>
@@ -199,30 +195,32 @@
       </div>
     </div>
     <div class="flex items-center gap-4 shrink-0 pl-10 sm:pl-0">
-      <button class="primary small" onclick={() => random && copy(random)}>
+      <button class="btn-primary btn-sm" onclick={() => random && copy(random)}>
         <Icon name="copy" size={14} />复制点歌
       </button>
-      <button class="link text-xs" onclick={() => (random = pickSong(matched, random))}>换一首</button>
-      <button aria-label="关闭随机结果" class="icon-btn" onclick={() => (random = undefined)}>
+      <button class="btn-link text-xs" onclick={() => (random = pickSong(matched, random))}>
+        换一首
+      </button>
+      <button aria-label="关闭随机结果" class="btn-icon" onclick={() => (random = undefined)}>
         <Icon name="close" size={15} />
       </button>
     </div>
   </div>
 {/if}
 {#if matched.length}
-  <div class="mt-2">
-    <div class="song-row heading">
+  <div class="songs mt-2">
+    <SongRow heading>
       <span>#</span><span>曲目</span><span>歌手</span><span>语种</span><span>状态</span><span></span>
-    </div>
+    </SongRow>
     {#each matched.slice(start, start + pageSize) as song, i (song)}
-      <div class="song-row">
+      <SongRow>
         <span class="number font-mono">{String(start + i + 1).padStart(3, '0')}</span>
         <SongTitle {song} />
         <span class="max-md:hidden text-sm">{song.artist || '佚名'}</span>
         <span class="max-md:hidden text-xs text-muted">{languageName(song.language)}</span>
-        <Status status={song.status} class="state" />
+        <Status status={song.status} class="max-md:pt-0.75" />
         <button
-          class="icon-btn copy"
+          class="btn-icon copy"
           class:done={done === song}
           disabled={song.status !== 'ready'}
           aria-label={'复制点歌 ' + song.title + ' ' + song.version}
@@ -231,7 +229,7 @@
         >
           <Icon name={done === song ? 'check' : 'copy'} size={15} />
         </button>
-      </div>
+      </SongRow>
     {/each}
     <Pager {page} count={matched.length} change={flip} />
   </div>
@@ -240,23 +238,22 @@
     <h2 class="text-xl">没有找到匹配的曲目</h2>
     <p class="text-secondary text-sm mt-2 mb-6">试试其他歌名、歌手或标签，或直接向主播写下愿望。</p>
     <div class="flex flex-wrap items-center justify-center gap-4">
-      <button class="secondary small" onclick={clear}>清除筛选</button>
-      {#if wish}<button class="primary small max-w-full break-all" onclick={() => wish?.(query.trim())}>
+      <button class="btn-secondary btn-sm" onclick={clear}>清除筛选</button>
+      {#if wish}<button
+          class="btn-primary btn-sm max-w-full break-all"
+          onclick={() => wish?.(query.trim())}
+        >
           {query.trim() ? '许愿《' + query.trim() + '》' : '写下愿望'}
         </button>{/if}
     </div>
   </div>
 {/if}
-<dialog class="modal" bind:this={filters} aria-labelledby="filter-heading">
-  <div class="modal-head">
-    <div>
-      <h2 id="filter-heading">筛选曲库</h2>
-      <p>当前共匹配 {matched.length} 首曲目</p>
-    </div>
-    <button class="icon-btn" aria-label="关闭筛选" onclick={() => filters.close()}>
-      <Icon name="close" size={16} />
-    </button>
-  </div>
+<Dialog
+  bind:this={filters}
+  title="筛选曲库"
+  description={'当前共匹配 ' + matched.length + ' 首曲目'}
+  closeLabel="关闭筛选"
+>
   <h3 class="label">语种</h3>
   <div class="choices">
     <button
@@ -324,24 +321,20 @@
     </div>
   {/if}
   <div class="flex justify-between items-center gap-3 mt-6 pt-4 border-t border-hairline">
-    <button class="ghost small" disabled={!active} onclick={clear}>清除筛选</button><button
-      class="primary small"
+    <button class="btn-ghost btn-sm" disabled={!active} onclick={clear}>清除筛选</button><button
+      class="btn-primary btn-sm"
       onclick={() => filters.close()}
     >
       查看 {matched.length} 首曲目
     </button>
   </div>
-</dialog>
-<dialog class="modal narrow" aria-labelledby="manual-heading" bind:this={manual}>
-  <div class="modal-head">
-    <div>
-      <h2 id="manual-heading">手动复制点歌</h2>
-      <p>浏览器不允许自动复制，请复制下方文字发到直播间。</p>
-    </div>
-    <button class="icon-btn" aria-label="关闭" onclick={() => manual.close()}>
-      <Icon name="close" size={16} />
-    </button>
-  </div>
+</Dialog>
+<Dialog
+  bind:this={manual}
+  title="手动复制点歌"
+  description="浏览器不允许自动复制，请复制下方文字发到直播间。"
+  size="narrow"
+>
   <input
     class="text-center"
     aria-label="点歌内容"
@@ -350,14 +343,63 @@
     onclick={() => fallback.select()}
   />
   <div class="flex justify-end mt-4">
-    <button class="primary small" onclick={() => manual.close()}>完成</button>
+    <button class="btn-primary btn-sm" onclick={() => manual.close()}>完成</button>
   </div>
-</dialog>
+</Dialog>
 <div role="status">
   {#if copied}<p class="toast"><Icon name="check" size={14} />已复制「{copied}」</p>{/if}
 </div>
 
 <style>
+  .songs {
+    --song-columns: 48px minmax(0, 2.2fr) minmax(0, 1.5fr) 64px 96px 36px;
+    --song-columns-narrow: 30px minmax(0, 1fr) auto 32px;
+  }
+  .toast {
+    position: fixed;
+    right: 16px;
+    bottom: 20px;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(384px, 100% - 32px);
+    padding: 10px 14px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--control);
+    background: var(--ink-bg);
+    color: var(--ink-fg);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: var(--shadow-dialog);
+    overflow-wrap: anywhere;
+    animation: reveal 160ms ease-out;
+  }
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .choices button {
+    min-height: 36px;
+    padding: 4px 14px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--control);
+    font-size: 13px;
+    font-weight: 500;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+  .choices button:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-subtle);
+  }
+  .choices button[aria-pressed='true'] {
+    border-color: var(--ink-bg);
+    background: var(--ink-bg);
+    color: var(--ink-fg);
+  }
   .song-tools {
     padding-top: 16px;
     border-bottom: 1px solid var(--border-hairline);
@@ -371,15 +413,12 @@
     border-color: var(--accent);
     color: var(--accent);
   }
-  .song-row {
-    grid-template-columns: 48px minmax(0, 2.2fr) minmax(0, 1.5fr) 64px 96px 36px;
-  }
   .number {
     font-size: 12px;
     color: var(--text-muted);
     transition: color 120ms ease;
   }
-  .song-row:hover .number {
+  :global(.song-row:hover) .number {
     color: var(--accent);
   }
   .copy {
@@ -395,7 +434,7 @@
     .copy:enabled:not(.done) {
       opacity: 0.4;
     }
-    .song-row:hover .copy:enabled,
+    :global(.song-row:hover) .copy:enabled,
     .copy:focus-visible {
       opacity: 1;
     }
@@ -418,16 +457,13 @@
     line-height: 1.25;
   }
   .label {
-    margin: 20px 0 10px;
+    margin-bottom: 10px;
     font-family: inherit;
     font-size: 12.5px;
     color: var(--text-secondary);
   }
-  .modal-head + .label {
-    margin-top: 0;
-  }
-  .narrow {
-    width: min(420px, 100% - 32px);
+  .choices + .label {
+    margin-top: 20px;
   }
   @media (min-width: 640px) {
     .draw h3 {
@@ -442,23 +478,14 @@
       gap: 10px;
       min-height: 56px;
     }
-    .song-row {
-      grid-template-columns: 30px minmax(0, 1fr) auto 32px;
-    }
     .number {
       font-size: 11px;
       padding-top: 5px;
-    }
-    .song-row :global(.state) {
-      padding-top: 3px;
     }
     .copy {
       width: 32px;
       height: 32px;
       margin-top: -4px;
-    }
-    .narrow {
-      width: 100%;
     }
   }
 </style>

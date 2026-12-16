@@ -37,7 +37,7 @@
 <svelte:head><meta name="site-style" content={style} /></svelte:head>
 <div class="shell">
   <header>
-    <div class="wrap flex items-center gap-4">
+    <div class="page-width flex items-center gap-4">
       <div class="flex items-center gap-2.5 min-w-0">
         <a class="brand" data-sveltekit-reload href={resolve('/')}><Mark small /><span>{name}</span></a>
         {#if admin}<span class="text-xs text-muted" aria-hidden="true">/</span><span
@@ -54,20 +54,25 @@
           >
             公开歌单<Icon name="arrow-up-right" size={13} />
           </a>{/if}
-        <button type="button" class="icon-btn mode" aria-label="切换明暗模式" onclick={flip}>
+        <button type="button" class="btn-icon mode" aria-label="切换明暗模式" onclick={flip}>
           <Icon name="moon" size={15} class="moon" /><Icon name="sun" size={15} class="sun" />
         </button>
       </nav>
     </div>
   </header>
   {@render children()}
-  <footer class="wrap text-muted text-xs">
+  <footer class="page-width text-muted text-xs">
     <span>© <span class="font-mono">{new Date().getFullYear()}</span> {name}</span>
     {#if !admin}<a data-sveltekit-reload href={resolve('/admin')}>管理入口</a>{/if}
   </footer>
 </div>
 
 <style>
+  .shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
   header {
     position: sticky;
     top: 0;

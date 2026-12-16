@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Icon from './Icon.svelte';
+  import Dialog from './Dialog.svelte';
   import { tick } from 'svelte';
   import { languages, languageNames } from '#lib/domain/options';
   import { cleanWish } from '#lib/domain/wishes';
 
-  let dialog: HTMLDialogElement;
+  let dialog: Dialog;
   let form = $state<HTMLFormElement>();
   let title = $state<HTMLInputElement>();
   let busy = $state(false);
@@ -18,7 +18,7 @@
     form.reset();
     title.value = name.trim();
     dialog.showModal();
-    dialog.scrollTop = 0;
+    dialog.scrollToTop();
     title.focus();
   }
   async function submit(event: SubmitEvent) {
@@ -40,7 +40,7 @@
       }
       sent = true;
       await tick();
-      dialog.scrollTop = 0;
+      dialog.scrollToTop();
     } catch (e) {
       problem = e instanceof TypeError ? '网络连接中断，暂时无法确认是否送达' : (e as Error).message;
     } finally {
@@ -49,32 +49,16 @@
   }
 </script>
 
-<dialog
-  class="modal"
+<Dialog
   bind:this={dialog}
-  aria-labelledby="wish-title"
-  oncancel={(e) => {
-    if (busy) e.preventDefault();
-  }}
+  title={sent ? '愿望已送出' : '想听哪一首？'}
+  description={sent ? '谢谢你的推荐，主播会在后台看到。' : '可以匿名，写下你期待的歌。'}
+  closeLabel="关闭愿望单"
+  locked={busy}
 >
-  <div class="modal-head">
-    <div>
-      <h2 id="wish-title">{sent ? '愿望已送出' : '想听哪一首？'}</h2>
-      <p>{sent ? '谢谢你的推荐，主播会在后台看到。' : '可以匿名，写下你期待的歌。'}</p>
-    </div>
-    <button
-      type="button"
-      class="icon-btn"
-      aria-label="关闭愿望单"
-      disabled={busy}
-      onclick={() => dialog.close()}
-    >
-      <Icon name="close" size={16} />
-    </button>
-  </div>
   {#if sent}
     <div class="flex justify-end">
-      <button class="primary" onclick={() => dialog.close()}>回到歌单</button>
+      <button class="btn-primary" onclick={() => dialog.close()}>回到歌单</button>
     </div>
   {:else}
     <form bind:this={form} onsubmit={submit}>
@@ -101,11 +85,11 @@
       {#if problem}<p class="mt-4" role="alert">{problem}</p>{/if}
       <div class="mt-6 flex items-center justify-between gap-3">
         <span class="text-muted text-xs">昵称和留言仅主播可见</span>
-        <button class="primary shrink-0" disabled={busy}>{busy ? '正在送出…' : '送出愿望'}</button>
+        <button class="btn-primary shrink-0" disabled={busy}>{busy ? '正在送出…' : '送出愿望'}</button>
       </div>
     </form>
   {/if}
-</dialog>
+</Dialog>
 
 <style>
   input,

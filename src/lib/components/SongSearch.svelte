@@ -37,7 +37,7 @@
   />
   {#if value}
     <button
-      class="icon-btn"
+      class="btn-icon"
       aria-label="清空搜索"
       {disabled}
       onclick={() => {
@@ -85,7 +85,7 @@
   input::-webkit-search-cancel-button {
     display: none;
   }
-  .icon-btn {
+  .btn-icon {
     width: 28px;
     height: 28px;
     margin-right: -4px;

@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Card from './Card.svelte';
+  import CardHead from './CardHead.svelte';
   import { caller, callerPath, updateLinks } from '../domain/updates';
   import { upstream } from '../domain/releases';
 
@@ -19,20 +21,17 @@
   }
 </script>
 
-<section class="card mt-6" aria-labelledby="update-heading">
+{#snippet detected()}构建时已检测到 <code>{file}</code>。请在 GitHub Actions 确认运行结果。{/snippet}
+
+<Card class="mt-6" labelledby="update-heading">
   <div class="flex flex-wrap items-center justify-between gap-4">
-    <div>
-      <h3 id="update-heading">自动更新</h3>
-      {#if file}
-        <p class="card-note">
-          构建时已检测到 <code>{file}</code>。请在 GitHub Actions 确认运行结果。
-        </p>
-      {:else}
-        <p class="card-note">每天检查稳定版本，自动更新歌单程序。也可以稍后在这里开启。</p>
-      {/if}
-    </div>
+    <CardHead
+      id="update-heading"
+      title="自动更新"
+      note={file ? detected : '每天检查稳定版本，自动更新歌单程序。也可以稍后在这里开启。'}
+    />
     <button
-      class={file || open ? 'secondary small' : 'primary small'}
+      class={file || open ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'}
       type="button"
       aria-expanded={open}
       aria-controls="update-guide"
@@ -82,7 +81,7 @@
         {/if}
       </p>
       {#if links}
-        <a class="primary small" href={links.prefilled} target="_blank" rel="external noreferrer">
+        <a class="btn-primary btn-sm" href={links.prefilled} target="_blank" rel="external noreferrer">
           在 GitHub 创建更新文件<Icon name="arrow-up-right" size={14} />
         </a>
         <p>
@@ -103,7 +102,7 @@
           </code>，粘贴下方全部内容并提交。已有更新任务时，请先核对原文件，避免重复运行。
         </p>
         <div class="flex flex-wrap items-center gap-3">
-          <button type="button" class="secondary small" onclick={copy}>
+          <button type="button" class="btn-secondary btn-sm" onclick={copy}>
             <Icon name="copy" size={14} />复制文件内容
           </button>
           {#if links}<a href={links.file} target="_blank" rel="external noreferrer">
@@ -121,7 +120,7 @@
       </details>
     {/if}
   </div>
-</section>
+</Card>
 
 <style>
   .guide {
@@ -139,7 +138,7 @@
   .guide #repo-help {
     margin-top: 0.4rem;
   }
-  .guide a:not(.primary) {
+  .guide a:not(.btn-primary) {
     text-decoration: underline;
     text-underline-offset: 3px;
     color: var(--accent);

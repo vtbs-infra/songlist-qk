@@ -16,6 +16,9 @@
   import SongTitle from './SongTitle.svelte';
   import SongSearch from './SongSearch.svelte';
   import Icon from './Icon.svelte';
+  import Dialog from './Dialog.svelte';
+  import SongRow from './SongRow.svelte';
+  import InlineSelect from './InlineSelect.svelte';
   import Status from './Status.svelte';
 
   let { total = $bindable(), available = $bindable() }: { total: number; available: boolean } = $props();
@@ -31,8 +34,8 @@
   let visibility = $state('');
   let selected = $state.raw(new Set<string>());
   let toolbar: HTMLDivElement;
-  let editor: HTMLDialogElement;
-  let batch: HTMLDialogElement;
+  let editor: Dialog;
+  let batch: Dialog;
   let draft = $state<Draft>(blank());
   let warning = $state('');
   let action = $state<Operation>('show');
@@ -209,7 +212,7 @@
   }
 </script>
 
-<div class="song-tools" bind:this={toolbar}>
+<div class="songs scroll-mt-16" bind:this={toolbar}>
   <div class="flex items-center flex-wrap gap-x-4 gap-y-1 pb-1 border-b border-hairline">
     <div class="grow basis-52 min-w-0">
       <SongSearch
@@ -222,21 +225,19 @@
       />
     </div>
     <div class="flex items-center gap-3">
-      <select
-        class="inline-select"
-        class:active={status}
-        aria-label="按状态筛选"
+      <InlineSelect
+        active={!!status}
+        label="按状态筛选"
         bind:value={status}
         onchange={filter}
         disabled={busy}
       >
         <option value="">全部状态</option>
         {#each statuses as code (code)}<option value={code}>{statusNames[code]}</option>{/each}
-      </select>
-      <select
-        class="inline-select"
-        class:active={visibility}
-        aria-label="按可见性筛选"
+      </InlineSelect>
+      <InlineSelect
+        active={!!visibility}
+        label="按可见性筛选"
         bind:value={visibility}
         onchange={filter}
         disabled={busy}
@@ -244,7 +245,7 @@
         <option value="">全部可见性</option><option value="public">公开</option><option value="hidden">
           隐藏
         </option>
-      </select>
+      </InlineSelect>
       <span class="font-mono text-xs text-muted">{result?.count ?? 0}</span>
     </div>
   </div>
@@ -252,7 +253,7 @@
   {#if message}
     <div class="mt-4 flex flex-wrap items-center gap-3">
       <p role="alert" class="grow">{message}</p>
-      <button class="secondary small" onclick={retry}>重新加载</button>
+      <button class="btn-secondary btn-sm" onclick={retry}>重新加载</button>
     </div>
   {:else if loading}<p role="status" class="text-muted text-sm py-6">正在读取曲库…</p>
   {:else if result}
@@ -274,7 +275,7 @@
           {#each operations as op (op)}
             <button
               disabled={busy}
-              class={op === 'delete' ? 'danger small' : 'secondary small'}
+              class={op === 'delete' ? 'btn-danger btn-sm' : 'btn-secondary btn-sm'}
               onclick={() => confirm(op)}
             >
               {labels[op]}
@@ -282,7 +283,7 @@
           {/each}
           <button
             aria-label="取消选择"
-            class="icon-btn"
+            class="btn-icon"
             disabled={busy}
             onclick={() => (selected = new Set())}
           >
@@ -292,7 +293,7 @@
       </div>
     {/if}
     {#if result.songs.length}
-      <div class="song-row heading">
+      <SongRow heading>
         <input
           type="checkbox"
           aria-label="全选本页"
@@ -309,9 +310,9 @@
         >
           编辑
         </span>
-      </div>
+      </SongRow>
       {#each result.songs as song (song.id)}
-        <div class="song-row">
+        <SongRow>
           <input
             type="checkbox"
             aria-label={'选择 ' + song.title + ' ' + song.version}
@@ -333,21 +334,21 @@
             {song.isPublic ? '公开' : '隐藏'}
           </span>
           <button
-            class="icon-btn justify-self-end"
+            class="btn-icon justify-self-end"
             aria-label={'编辑 ' + song.title + ' ' + song.version}
             disabled={busy}
             onclick={() => open(song)}
           >
             <Icon name="edit" size={14} />
           </button>
-        </div>
+        </SongRow>
       {/each}
       <Pager {page} count={result.count} change={flip} />
     {:else}
       <div class="text-center py-20 border-b border-hairline">
         <h3 class="text-lg">{result.total ? '没有符合条件的曲目' : '曲库还是空的'}</h3>
         {#if result.total}<button
-            class="secondary small mt-5"
+            class="btn-secondary btn-sm mt-5"
             onclick={() => {
               term = status = visibility = '';
               filter();
@@ -370,15 +371,16 @@
     </p>{/if}
 {/snippet}
 
-<dialog
-  class="modal editor"
+<Dialog
   bind:this={editor}
-  aria-labelledby="edit-heading"
-  oncancel={(e) => {
-    if (busy) e.preventDefault();
-  }}
+  title={draft.id ? '编辑曲目' : '添加曲目'}
+  description="保存后自动更新公开歌单"
+  closeLabel="关闭编辑"
+  locked={busy}
+  size="drawer"
 >
   <form
+    class="editor"
     onsubmit={(e) => {
       e.preventDefault();
       void submit(false);
@@ -387,21 +389,6 @@
       warning = problem = '';
     }}
   >
-    <div class="modal-head">
-      <div>
-        <h2 id="edit-heading">{draft.id ? '编辑曲目' : '添加曲目'}</h2>
-        <p>保存后自动更新公开歌单</p>
-      </div>
-      <button
-        type="button"
-        class="icon-btn"
-        aria-label="关闭编辑"
-        disabled={busy}
-        onclick={() => editor.close()}
-      >
-        <Icon name="close" size={16} />
-      </button>
-    </div>
     <fieldset disabled={busy} class="grid gap-4 min-w-0">
       <label>歌曲名 *<input required maxlength="256" bind:value={draft.title} /></label>
       <label>原唱<input maxlength="256" bind:value={draft.artist} /></label>
@@ -444,10 +431,10 @@
     {@render feedback()}
     {#if warning}<p role="status" class="text-accent text-sm">{warning}</p>{/if}
     <div class="flex gap-3 justify-end">
-      <button type="button" class="secondary small" disabled={busy} onclick={() => editor.close()}>
+      <button type="button" class="btn-secondary btn-sm" disabled={busy} onclick={() => editor.close()}>
         取消
       </button>
-      <button class="primary small" disabled={busy}>
+      <button class="btn-primary btn-sm" disabled={busy}>
         {busy ? '保存中…' : warning ? '确认保存' : '保存曲目'}
       </button>
     </div>
@@ -456,7 +443,7 @@
         永久移出曲库
         <button
           type="button"
-          class="danger small"
+          class="btn-danger btn-sm"
           disabled={busy}
           onclick={() => confirm('delete', [draft.id!])}
         >
@@ -465,13 +452,15 @@
       </div>
     {/if}
   </form>
-</dialog>
-<dialog
-  class="modal"
+</Dialog>
+<Dialog
   bind:this={batch}
-  aria-labelledby="batch-heading"
-  oncancel={(e) => {
-    if (busy) e.preventDefault();
+  title={labels[action]}
+  description={targets.length + ' 首曲目'}
+  locked={busy}
+  dismiss={() => {
+    batch.close();
+    problem = '';
   }}
 >
   <form
@@ -480,24 +469,6 @@
       void submit(true);
     }}
   >
-    <div class="modal-head">
-      <div>
-        <h2 id="batch-heading">{labels[action]}</h2>
-        <p>{targets.length} 首曲目</p>
-      </div>
-      <button
-        type="button"
-        class="icon-btn"
-        aria-label="关闭"
-        disabled={busy}
-        onclick={() => {
-          batch.close();
-          problem = '';
-        }}
-      >
-        <Icon name="close" size={16} />
-      </button>
-    </div>
     <div class="grid gap-5">
       {#if action === 'status'}
         <label>
@@ -522,7 +493,7 @@
       <div class="flex gap-3 justify-end">
         <button
           type="button"
-          class="secondary small"
+          class="btn-secondary btn-sm"
           disabled={busy}
           onclick={() => {
             batch.close();
@@ -531,40 +502,24 @@
         >
           取消
         </button>
-        <button class={action === 'delete' ? 'danger small' : 'primary small'} disabled={busy}>
+        <button class={action === 'delete' ? 'btn-danger btn-sm' : 'btn-primary btn-sm'} disabled={busy}>
           {busy ? '保存中…' : '确认' + labels[action]}
         </button>
       </div>
     </div>
   </form>
-</dialog>
+</Dialog>
 
 <style>
+  .songs {
+    --song-columns: 24px minmax(0, 1.4fr) minmax(0, 1fr) 56px 72px 60px 36px;
+    --song-columns-narrow: 22px minmax(0, 1fr) auto 36px;
+  }
   .editor {
-    width: min(440px, 100%);
-    height: 100dvh;
-    max-width: 100%;
-    max-height: 100dvh;
-    margin: 0 0 0 auto;
-    border-width: 0 0 0 1px;
-    border-radius: 0;
-  }
-  .editor[open] {
-    animation: slide 170ms ease-out;
-  }
-  @keyframes slide {
-    from {
-      transform: translateX(100%);
-    }
-  }
-  .editor form {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    min-height: 100%;
     gap: 18px;
-  }
-  .editor .modal-head {
-    margin-bottom: 2px;
   }
   .visibility {
     display: flex;
@@ -575,9 +530,6 @@
     border: 1px solid var(--border-hairline);
     border-radius: var(--control);
     background: var(--bg-canvas);
-  }
-  .song-row {
-    grid-template-columns: 24px minmax(0, 1.4fr) minmax(0, 1fr) 56px 72px 60px 36px;
   }
   .bulk {
     display: flex;
@@ -591,32 +543,15 @@
     background: var(--bg-subtle);
     animation: reveal 160ms ease-out;
   }
-  .bulk .small {
+  .bulk .btn-sm {
     min-height: 32px;
     padding: 2px 12px;
     font-size: 12px;
   }
-  .bulk .secondary {
+  .bulk .btn-secondary {
     background: var(--bg-surface);
   }
   @media (max-width: 767px) {
-    .editor {
-      width: 100%;
-      height: auto;
-      max-height: 88dvh;
-      margin: auto 0 0;
-      border-width: 1px 0 0;
-      border-radius: var(--panel) var(--panel) 0 0;
-    }
-    .editor[open] {
-      animation: reveal 160ms ease-out;
-    }
-    .editor form {
-      min-height: 0;
-    }
-    .song-row {
-      grid-template-columns: 22px minmax(0, 1fr) auto 36px;
-    }
     input[type='checkbox'] {
       margin-top: 4px;
     }

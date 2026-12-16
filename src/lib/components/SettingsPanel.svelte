@@ -8,6 +8,8 @@
   import Mark from './Mark.svelte';
   import Hero from './Hero.svelte';
   import Icon from './Icon.svelte';
+  import Card from './Card.svelte';
+  import CardHead from './CardHead.svelte';
 
   let { initial, welcome, finish }: { initial: Settings; welcome: boolean; finish: () => void } =
     $props();
@@ -129,7 +131,7 @@
   oninput={() => (status = '')}
 >
   <fieldset disabled={busy || uploading} class="grid gap-6 min-w-0">
-    <section class="card flex flex-wrap items-center gap-5">
+    <Card class="flex flex-wrap items-center gap-5">
       <button
         type="button"
         class="portrait"
@@ -141,8 +143,10 @@
           </span>{/if}
       </button>
       <div class="min-w-0 flex-1">
-        <h3>主播头像</h3>
-        <p class="card-note">替换首页右侧的默认图形。居中裁成方形，自动压缩至 64 KiB 以内。</p>
+        <CardHead
+          title="主播头像"
+          note="替换首页右侧的默认图形。居中裁成方形，自动压缩至 64 KiB 以内。"
+        />
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp"
@@ -152,12 +156,12 @@
           onchange={select}
         />
         <div class="flex flex-wrap items-center gap-2.5 mt-3">
-          <button type="button" class="secondary small" onclick={() => input.click()}>
+          <button type="button" class="btn-secondary btn-sm" onclick={() => input.click()}>
             <Icon name="upload" size={14} />{uploading ? '正在压缩…' : photo ? '更换头像' : '上传头像'}
           </button>
           {#if photo}<button
               type="button"
-              class="ghost small remove"
+              class="btn-ghost btn-sm remove"
               onclick={() => {
                 resetPhoto();
                 form.avatar = null;
@@ -171,10 +175,9 @@
             </span>{/if}
         </div>
       </div>
-    </section>
-    <section class="card">
-      <h3>主题与视觉风格</h3>
-      <p class="card-note">点击即可在右侧预览底纹、按钮和深浅色效果。</p>
+    </Card>
+    <Card>
+      <CardHead title="主题与视觉风格" note="点击即可在右侧预览底纹、按钮和深浅色效果。" />
       <div class="swatches mt-5">
         {#each themes as theme (theme)}
           <button
@@ -237,13 +240,10 @@
           </div>
         </div>
       </div>
-    </section>
+    </Card>
     {#if !welcome}
-      <section class="card grid gap-4">
-        <div>
-          <h3>站点文案与链接</h3>
-          <p class="card-note">设置首页标题、简介、公告和直播间入口。</p>
-        </div>
+      <Card class="grid gap-4">
+        <CardHead title="站点文案与链接" note="设置首页标题、简介、公告和直播间入口。" />
         <div class="grid gap-4 sm:grid-cols-2">
           <label>站名 *<input required bind:value={form.name} /></label>
           <label>主标题 *<input required bind:value={form.title} /></label>
@@ -263,25 +263,20 @@
           </label>
           <label>按钮文字<input bind:value={form.linkText} required={!!form.link} /></label>
         </div>
-      </section>
-      <section class="card flex items-center justify-between gap-4">
-        <div>
-          <h3>愿望单</h3>
-          <p class="card-note">
-            开启后观众可以写下想听的歌。关闭后隐藏所有许愿入口，已收到的愿望仍可在后台处理。
-          </p>
-        </div>
+      </Card>
+      <Card class="flex items-center justify-between gap-4">
+        <CardHead
+          title="愿望单"
+          note="开启后观众可以写下想听的歌。关闭后隐藏所有许愿入口，已收到的愿望仍可在后台处理。"
+        />
         <input type="checkbox" aria-label="接收观众愿望" bind:checked={form.wishes} />
-      </section>
-      <section class="card grid gap-4">
-        <div>
-          <h3>点歌模板</h3>
-          <p class="card-note">观众点击复制时写入剪贴板的文字。</p>
-        </div>
+      </Card>
+      <Card class="grid gap-4">
+        <CardHead title="点歌模板" note="观众点击复制时写入剪贴板的文字。" />
         <label>模板<input required bind:value={form.template} /></label>
         <p class="text-xs text-secondary">必须包含 {'{歌名}'}，可加 {'{原唱}'} 和 {'{版本}'}。</p>
         <p class="example">示例&emsp;{sample}</p>
-      </section>
+      </Card>
     {/if}
   </fieldset>
   <aside>
@@ -351,13 +346,13 @@
       <div class="flex gap-2.5">
         {#if changed}<button
             type="button"
-            class="ghost small"
+            class="btn-ghost btn-sm"
             disabled={busy || uploading}
             onclick={undo}
           >
             撤销修改
           </button>{/if}
-        <button class="primary small" disabled={busy || uploading || (!changed && !welcome)}>
+        <button class="btn-primary btn-sm" disabled={busy || uploading || (!changed && !welcome)}>
           {busy ? '保存中…' : welcome ? (changed ? '保存并继续' : '使用默认样式') : '保存全部设置'}
         </button>
       </div>
@@ -366,6 +361,33 @@
 </form>
 
 <style>
+  .segments {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--control);
+    background: var(--bg-canvas);
+  }
+  .segments button {
+    padding: 6px 4px;
+    border-radius: max(0px, var(--control) - 2px);
+    font-size: 12px;
+    color: var(--text-secondary);
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+  .segments button:hover {
+    color: var(--text-primary);
+  }
+  .segments button[aria-pressed='true'] {
+    background: var(--ink-bg);
+    color: var(--ink-fg);
+    font-weight: 500;
+  }
   form {
     display: grid;
     grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);

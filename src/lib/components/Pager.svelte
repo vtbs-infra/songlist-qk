@@ -21,7 +21,7 @@
 
 {#if pages > 1}
   <nav aria-label={label} class="flex justify-center items-center gap-1 pt-8">
-    <button class="icon-btn" aria-label="上一页" disabled={page <= 1} onclick={() => change(page - 1)}>
+    <button class="btn-icon" aria-label="上一页" disabled={page <= 1} onclick={() => change(page - 1)}>
       <Icon name="chevron-left" size={15} />
     </button>
     {#each items as n, i (i)}
@@ -37,7 +37,7 @@
       {:else}<span class="px-1.5 text-xs text-muted" aria-hidden="true">…</span>{/if}
     {/each}
     <button
-      class="icon-btn"
+      class="btn-icon"
       aria-label="下一页"
       disabled={page >= pages}
       onclick={() => change(page + 1)}

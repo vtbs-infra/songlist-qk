@@ -9,6 +9,9 @@
   import { latestTag, compareTags } from '#lib/domain/releases';
   import Library from '../../../lib/components/Library.svelte';
   import Icon from '../../../lib/components/Icon.svelte';
+  import Tab from '../../../lib/components/Tab.svelte';
+  import Card from '../../../lib/components/Card.svelte';
+  import CardHead from '../../../lib/components/CardHead.svelte';
   let library = $state<Library>();
   let available = $state(false);
   let total = $state(0);
@@ -46,7 +49,7 @@
 <svelte:head>
   <title>站点管理 · {data.site?.name}</title><meta name="robots" content="noindex" />
 </svelte:head>
-<main class="wrap grow pt-8 pb-20 md:pt-10">
+<main class="page-width grow pt-8 pb-20 md:pt-10">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
     <h1>
       {tab === 'settings'
@@ -63,52 +66,56 @@
     </h1>
     <div class="flex flex-wrap items-center gap-2.5">
       {#if !data.pending && tab === 'library'}
-        <button class="primary small" disabled={!available} onclick={() => library?.open()}>
+        <button class="btn-primary btn-sm" disabled={!available} onclick={() => library?.open()}>
           <Icon name="plus" size={14} />添加曲目
         </button>
-        <button class="secondary small" disabled={!available} onclick={() => transfer?.open()}>
+        <button class="btn-secondary btn-sm" disabled={!available} onclick={() => transfer?.open()}>
           <Icon name="upload" size={14} />导入歌单
         </button>
-        <button class="secondary small" disabled={!available} onclick={() => transfer?.open(true)}>
+        <button class="btn-secondary btn-sm" disabled={!available} onclick={() => transfer?.open(true)}>
           <Icon name="download" size={14} />导出 CSV
         </button>
       {/if}
       <form method="POST" action="/api/admin/logout">
-        <button class="ghost small"><Icon name="logout" size={14} />退出</button>
+        <button class="btn-ghost btn-sm"><Icon name="logout" size={14} />退出</button>
       </form>
     </div>
   </div>
   {#if !data.pending}
     {#if !welcome && tab !== 'start'}
       <nav class="tabs" aria-label="后台栏目">
-        <button class="tab" aria-pressed={tab === 'library'} onclick={() => (tab = 'library')}>
-          曲库<span class="count">{total}</span>
-        </button>
-        <button class="tab" aria-pressed={tab === 'wishes'} onclick={() => (tab = 'wishes')}>
-          愿望单<span class="count" class:pending={(pendingCount ?? data.pendingWishes) > 0}>
-            {pendingCount ?? data.pendingWishes}
-          </span>
-        </button>
-        <button class="tab" aria-pressed={tab === 'settings'} onclick={() => (tab = 'settings')}>
-          页面设置
-        </button>
-        <button class="tab" aria-pressed={tab === 'management'} onclick={() => (tab = 'management')}>
+        <Tab class="pb-3" pressed={tab === 'library'} onclick={() => (tab = 'library')} count={total}>
+          曲库
+        </Tab>
+        <Tab
+          class="pb-3"
+          pressed={tab === 'wishes'}
+          onclick={() => (tab = 'wishes')}
+          count={pendingCount ?? data.pendingWishes}
+          highlight={(pendingCount ?? data.pendingWishes) > 0}
+        >
+          愿望单
+        </Tab>
+        <Tab class="pb-3" pressed={tab === 'settings'} onclick={() => (tab = 'settings')}>页面设置</Tab>
+        <Tab class="pb-3" pressed={tab === 'management'} onclick={() => (tab = 'management')}>
           自动更新与登录
-        </button>
+        </Tab>
       </nav>
     {/if}
     {#if tab === 'start'}
-      <section class="card">
-        <span class="font-mono text-accent text-xs">03 / 03</span>
-        <h3 class="mt-1">开始收录歌曲</h3>
-        <p class="card-note">可以从表格粘贴、上传 CSV，或逐首添加。稍后也能在曲库中导入。</p>
+      <Card>
+        <CardHead
+          eyebrow="03 / 03"
+          title="开始收录歌曲"
+          note="可以从表格粘贴、上传 CSV，或逐首添加。稍后也能在曲库中导入。"
+        />
         <div class="flex flex-wrap gap-3 mt-5">
-          <button class="primary small" disabled={!available} onclick={() => transfer?.open()}>
+          <button class="btn-primary btn-sm" disabled={!available} onclick={() => transfer?.open()}>
             <Icon name="upload" size={14} />导入歌单
           </button>
-          <button class="secondary small" onclick={enterLibrary}>进入曲库</button>
+          <button class="btn-secondary btn-sm" onclick={enterLibrary}>进入曲库</button>
         </div>
-      </section>
+      </Card>
       <AutoUpdate file={data.updateFile} development={data.version.includes('-')} />
     {/if}
     <div hidden={tab !== 'library'}><Library bind:this={library} bind:total bind:available /></div>
@@ -138,7 +145,7 @@
     {/if}
   {/if}
   <div hidden={tab !== 'management' && !data.pending}>
-    <section class="card">
+    <Card>
       <h3>{data.site?.name}</h3>
       {#if data.pending}
         <p role="alert" class="mt-3">数据库需要升级，请退出后重新登录。升级完成前，公开页面保持只读。</p>
@@ -155,19 +162,16 @@
             : '可以在下方开启自动更新。'}
         </p>
       {/if}
-    </section>
+    </Card>
     <AutoUpdate file={data.updateFile} development={data.version.includes('-')} />
-    <section class="card mt-6 flex flex-wrap items-center justify-between gap-5">
-      <div>
-        <h3>登录设备</h3>
-        <p class="card-note">在其他设备上登录过？可一次结束所有会话。</p>
-      </div>
+    <Card class="mt-6 flex flex-wrap items-center justify-between gap-5">
+      <CardHead title="登录设备" note="在其他设备上登录过？可一次结束所有会话。" />
       <Confirm
         action="/api/admin/logout?all=1"
         label="退出所有设备"
         description="包括当前浏览器在内，所有设备都需要重新登录。"
       />
-    </section>
+    </Card>
   </div>
 </main>
 
@@ -182,13 +186,6 @@
     gap: 4px 28px;
     margin-bottom: 24px;
     border-bottom: 1px solid var(--border-hairline);
-  }
-  .tabs .tab {
-    padding-bottom: 12px;
-  }
-  .count.pending {
-    color: var(--accent);
-    font-weight: 500;
   }
   @media (min-width: 640px) {
     h1 {

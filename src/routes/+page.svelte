@@ -36,7 +36,7 @@
 </script>
 
 {#snippet setup()}
-  <a class="primary" data-sveltekit-reload href={resolve('/admin')}>
+  <a class="btn-primary" data-sveltekit-reload href={resolve('/admin')}>
     初始化歌单<Icon name="chevron-right" size={14} />
   </a>
 {/snippet}
@@ -59,12 +59,12 @@
     extra={data.site ? undefined : setup}
   />
   {#if catalog?.count}
-    <section class="wrap pb-16" aria-label="曲库">
+    <section class="page-width pb-16" aria-label="曲库">
       {#if failed}
         <div class="empty">
           <h2>曲库暂时无法加载</h2>
           <p class="text-secondary text-sm mt-2">歌单可能已更新，请刷新后重试。</p>
-          <button class="secondary small mt-6" onclick={() => location.reload()}>刷新歌单</button>
+          <button class="btn-secondary btn-sm mt-6" onclick={() => location.reload()}>刷新歌单</button>
         </div>
       {:else if songs.length}
         <Audience
@@ -75,7 +75,7 @@
       {:else}<p class="empty text-secondary text-sm" role="status">正在加载曲库…</p>{/if}
     </section>
   {:else}
-    <section class="wrap empty">
+    <section class="page-width empty">
       <p class="text-accent font-mono text-xs mb-4" aria-hidden="true">—&emsp;00&emsp;—</p>
       <h2>{data.site ? '还没有收录歌曲' : '歌单尚未开放'}</h2>
       <p class="text-secondary text-sm mt-2">
@@ -85,12 +85,12 @@
   {/if}
   {#if data.site?.wishes}
     <section class="invite">
-      <div class="wrap flex flex-col sm:flex-row items-start sm:items-end justify-between gap-5">
+      <div class="page-width flex flex-col sm:flex-row items-start sm:items-end justify-between gap-5">
         <div>
           <h2>还没找到想听的那一首？</h2>
           <p class="text-secondary text-sm mt-2">可以匿名写下歌名和留言，留给主播慢慢看。</p>
         </div>
-        <button class="link shrink-0" onclick={() => openWish()}>写下愿望</button>
+        <button class="btn-link shrink-0" onclick={() => openWish()}>写下愿望</button>
       </div>
     </section>
     <WishForm bind:this={wishes} />

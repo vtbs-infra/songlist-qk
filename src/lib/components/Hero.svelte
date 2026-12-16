@@ -35,7 +35,7 @@
 </script>
 
 <section class="hero" class:preview>
-  <div class="inner" class:wrap={!preview}>
+  <div class="inner" class:page-width={!preview}>
     <div class="min-w-0">
       {#if announcement}<p class="notice"><i aria-hidden="true"></i><span>{announcement}</span></p>{/if}
       <div class="heading">
@@ -57,19 +57,19 @@
       {/if}
       {#if live || wish || extra}
         <div class="actions">
-          {#if live && preview}<span class="primary">
+          {#if live && preview}<span class="btn-primary">
               {linkText || '前往直播间'}<Icon name="arrow-up-right" size={14} />
             </span>
           {:else if live}<a
-              class="primary"
+              class="btn-primary"
               href={link}
               target="_blank"
               rel="external noopener noreferrer"
             >
               {linkText || '前往直播间'}<Icon name="arrow-up-right" size={14} />
             </a>{/if}
-          {#if wish && preview}<span class={live ? 'link' : 'primary'}>写下愿望</span>
-          {:else if wish}<button type="button" class={live ? 'link' : 'primary'} onclick={wish}>
+          {#if wish && preview}<span class={live ? 'btn-link' : 'btn-primary'}>写下愿望</span>
+          {:else if wish}<button type="button" class={live ? 'btn-link' : 'btn-primary'} onclick={wish}>
               写下愿望
             </button>{/if}
           {@render extra?.()}

@@ -31,6 +31,7 @@ CI 在向 `dev`、`main` 推送和提交 PR 时运行 `npm run verify`，只在�
 | `src/lib/domain` | 前后端共用的校验、解析和导入导出 |
 | `src/lib/server` | D1 访问、认证、迁移、曲库发布、导入和愿望 |
 | `src/lib/components` | 页面组件 |
+| `src/lib/styles` | `app.css` 全局样式，`themes.css` 主题配色，`serif.css` 按需加载的标题字体 |
 | `src/app.html` | 首屏脚本：在首次绘制前应用主题，预取快照 |
 | `migrations` | Drizzle 生成的 SQL 和快照 |
 | `ops/update.yml` | 部署者的自动更新调用文件模板，后台引导直接读取它 |
@@ -54,6 +55,15 @@ CI 在向 `dev`、`main` 推送和提交 PR 时运行 `npm run verify`，只在�
 - **首屏。** `app.html` 的脚本在首次绘制前应用主题、明暗、字体、圆角和浏览器主题色，访客自己的明暗选择优先。同一个脚本在应用代码加载前预取前两片快照。标题宋体（Newsreader 和思源宋体）的样式表单独打包，只在标题用宋体时由根布局按需加载，不要在全局 CSS 里引入。
 - **首页及其父级布局不能有服务端 load**，否则浏览器启动时会多请求一次 `/__data.json`。首页也不单独请求站点设置。前台和后台之间的链接加 `data-sveltekit-reload`，跨区域跳转都完整加载页面。
 - **后台**预渲染为静态页面，所有数据走 `/api/admin/*`。页面里不放密码派生值、校验值或会话令牌。
+
+### 样式
+
+- Tailwind 工具类只管布局和间距。
+- 重复出现的结构是组件：`Dialog` 弹窗（手机上是底部面板）、`Card` 和 `CardHead` 卡片、`Tab` 标签页、`InlineSelect` 工具栏下拉框、`SongRow` 歌曲行。新的弹窗、卡片和标签页用这些组件，不要另写一套。
+- 只有一个组件用的样式写在这个组件的 `<style>` 里。
+- 基础组件的样式包在 `@layer components` 里，调用方才能用工具类覆盖，例如 `<Tab class="text-xs">`。不包层的组件样式会压过工具类。
+- `app.css` 只放主题变量、元素基础样式、按钮类、页面宽度 `page-width` 和启动画面 `.boot`。按钮类都带 `btn-` 前缀，避免和 Tailwind 工具类重名。
+- 组件的属性写成显式 props，不用 `{...rest}` 展开和 `style:` 指令。Svelte 运行时在首页和后台共用的 chunk 里，后台用到的运行时功能，首页也要下载。
 
 ### 观众读取
 
